@@ -10,7 +10,11 @@ data class ConversationEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    /** Pinned chats are listed first in the drawer. */
+    val pinned: Boolean = false,
+    /** Temporary chats are never listed and are deleted on the next app start. */
+    val temporary: Boolean = false
 )
 
 @Entity(
@@ -36,5 +40,7 @@ data class MessageEntity(
     val activityJson: String? = null,
     val isError: Boolean = false,
     val viaVoice: Boolean = false,
-    val createdAt: Long
+    val createdAt: Long,
+    /** Number of images attached to this user message (the images themselves are not stored). */
+    val imageCount: Int = 0
 )

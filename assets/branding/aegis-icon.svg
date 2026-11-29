@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" role="img" aria-label="AEGIS app icon">
+  <title>AEGIS</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#013766"/>
+      <stop offset="1" stop-color="#012F5E"/>
+    </linearGradient>
+  </defs>
+  <rect width="1254" height="1254" rx="239" fill="url(#tile)"/>
+  <path id="mark" fill="#FFFFFF" fill-rule="evenodd" d="M1066.2 848 L986.8 708.8 L862.2 502.8 L194 858.5 L317.5 927.5 L380.2 825.8 L768.2 652.8 L882.5 838.8 L627.8 987 L405.2 858.8 L351 945 L627.2 1102.8 L872 958.8 Z M741 301.8 L645.8 450 L704.2 547.5 L843.8 470.5 Z M796.2 215 L741.8 300.5 L960.8 416.2 L960.8 596.5 L1061.5 771.2 L1061.8 364.5 Z M762 194.8 L632.5 116.5 L192 364.8 L193 820 L471.8 664.2 L591.5 459.5 Z M523.2 289 L293.5 664.2 L293.2 415.5 Z"/>
+</svg>

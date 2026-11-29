@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="aegis_bg">#0A0A0C</color>
+    <color name="aegis_splash_bg">#FFFFFF</color>
+    <color name="aegis_window_bg">#F5F7FA</color>
     <color name="aegis_accent">#5B9BD5</color>
-    <color name="aegis_icon_bg">#FFFFFF</color>
 </resources>

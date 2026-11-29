@@ -6,6 +6,7 @@ import com.ajaz.aegis.AppContainer
 import com.ajaz.aegis.data.PingResult
 import com.ajaz.aegis.data.prefs.AppSettings
 import com.ajaz.aegis.data.prefs.ModelChoice
+import com.ajaz.aegis.data.prefs.MotionMode
 import com.ajaz.aegis.data.prefs.ThemeMode
 import com.ajaz.aegis.util.ServerUrl
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +27,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     private val store = container.settings
 
     val settings: StateFlow<AppSettings> =
-        store.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+        store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     private val _urlError = MutableStateFlow<String?>(null)
     val urlError: StateFlow<String?> = _urlError.asStateFlow()
@@ -36,29 +37,19 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun saveUrl(raw: String) {
         viewModelScope.launch {
-            if (raw.isBlank()) {
-                store.setBaseUrl("")
-                _urlError.value = null
-                _test.value = TestState.Idle
-                return@launch
-            }
+            if (raw.isBlank()) { store.setBaseUrl(""); _urlError.value = null; _test.value = TestState.Idle; return@launch }
             val normalized = ServerUrl.normalize(raw)
             if (normalized == null) {
                 _urlError.value = "Enter a valid https:// address, for example https://your-project.vercel.app"
             } else {
-                store.setBaseUrl(normalized)
-                _urlError.value = null
-                _test.value = TestState.Idle
+                store.setBaseUrl(normalized); _urlError.value = null; _test.value = TestState.Idle
             }
         }
     }
 
     fun testConnection() {
         val base = settings.value.baseUrl
-        if (base.isBlank()) {
-            _test.value = TestState.Failed("Save a server URL first.")
-            return
-        }
+        if (base.isBlank()) { _test.value = TestState.Failed("Save a server URL first."); return }
         viewModelScope.launch {
             _test.value = TestState.Testing
             _test.value = when (val r = container.repository.ping(base)) {
@@ -68,10 +59,10 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun setVoiceReply(value: Boolean) { viewModelScope.launch { store.setVoiceReply(value) } }
-    fun setModel(value: ModelChoice) { viewModelScope.launch { store.setModel(value) } }
-    fun setTheme(value: ThemeMode) { viewModelScope.launch { store.setTheme(value) } }
-    fun saveProfile(name: String, profession: String, about: String) {
-        viewModelScope.launch { store.setProfile(name, profession, about) }
-    }
+    fun setVoiceInputReply(v: Boolean) { viewModelScope.launch { store.setVoiceInputReply(v) } }
+    fun setModel(v: ModelChoice) { viewModelScope.launch { store.setModel(v) } }
+    fun setTheme(v: ThemeMode) { viewModelScope.launch { store.setTheme(v) } }
+    fun setMotion(v: MotionMode) { viewModelScope.launch { store.setMotion(v) } }
+    fun saveProfile(name: String, profession: String) { viewModelScope.launch { store.setName(name, profession) } }
+    fun saveAbout(about: String) { viewModelScope.launch { store.setAbout(about) } }
 }

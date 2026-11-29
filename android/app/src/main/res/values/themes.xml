@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- System splash: dark, no icon, so there is no white flash. The full branded
-         screen (logo, name, tagline) is drawn right after by BrandSplash in Compose. -->
+    <!-- System splash (Android SplashScreen API): plain white, no icon, so there is no flash and no extra delay.
+         The branded splash (logo pieces, wordmark, tagline) is drawn immediately after by BrandSplash in Compose. -->
     <style name="Theme.Aegis.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/aegis_bg</item>
+        <item name="windowSplashScreenBackground">@color/aegis_splash_bg</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/splash_empty</item>
         <item name="postSplashScreenTheme">@style/Theme.Aegis</item>
     </style>
 
-    <style name="Theme.Aegis" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/aegis_bg</item>
+    <style name="Theme.Aegis" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/aegis_splash_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

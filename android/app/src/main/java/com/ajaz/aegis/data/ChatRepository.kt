@@ -44,11 +44,16 @@ class ChatRepository(
     fun conversations(): Flow<List<ConversationEntity>> = dao.conversations()
     fun messages(id: Long): Flow<List<MessageEntity>> = dao.messages(id)
 
-    suspend fun createConversation(title: String): Long {
+    fun conversation(id: Long): Flow<ConversationEntity?> = dao.conversation(id)
+
+    suspend fun createConversation(title: String, temporary: Boolean = false): Long {
         val now = System.currentTimeMillis()
-        return dao.insertConversation(ConversationEntity(title = title, createdAt = now, updatedAt = now))
+        return dao.insertConversation(
+            ConversationEntity(title = title, createdAt = now, updatedAt = now, temporary = temporary)
+        )
     }
 
+    /** Returns the id of the inserted message. */
     suspend fun addMessage(
         conversationId: Long,
         role: String,
@@ -56,10 +61,11 @@ class ChatRepository(
         modelLabel: String? = null,
         activityJson: String? = null,
         isError: Boolean = false,
-        viaVoice: Boolean = false
-    ) {
+        viaVoice: Boolean = false,
+        imageCount: Int = 0
+    ): Long {
         val now = System.currentTimeMillis()
-        dao.insertMessage(
+        val id = dao.insertMessage(
             MessageEntity(
                 conversationId = conversationId,
                 role = role,
@@ -68,11 +74,22 @@ class ChatRepository(
                 activityJson = activityJson,
                 isError = isError,
                 viaVoice = viaVoice,
-                createdAt = now
+                createdAt = now,
+                imageCount = imageCount
             )
         )
         dao.touch(conversationId, now)
+        return id
     }
+
+    suspend fun updateMessageText(messageId: Long, text: String) = dao.updateMessageText(messageId, text)
+    suspend fun deleteMessage(messageId: Long) = dao.deleteMessage(messageId)
+    suspend fun rename(id: Long, title: String) = dao.rename(id, titleFrom(title))
+    suspend fun setPinned(id: Long, pinned: Boolean) = dao.setPinned(id, pinned)
+    suspend fun clearMessages(id: Long) = dao.clearMessages(id)
+    suspend fun messagesOnce(id: Long): List<MessageEntity> = dao.messagesOnce(id)
+    suspend fun allConversationsOnce(): List<ConversationEntity> = dao.conversationsOnce()
+    suspend fun deleteTemporary() = dao.deleteTemporary()
 
     suspend fun renameIfVoiceDefault(id: Long, newTitle: String) {
         if (dao.title(id) == VOICE_TITLE) dao.rename(id, titleFrom(newTitle))
@@ -154,5 +171,5 @@ class ChatRepository(
 
 fun titleFrom(text: String): String {
     val oneLine = text.trim().replace(Regex("\\s+"), " ")
-    return if (oneLine.length <= 40) oneLine.ifEmpty { "New conversation" } else oneLine.take(40).trimEnd() + "…"
+    return if (oneLine.length <= 60) oneLine.ifEmpty { "New conversation" } else oneLine.take(60).trimEnd() + "…"
 }

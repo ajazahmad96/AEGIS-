@@ -11,22 +11,31 @@ import kotlinx.coroutines.flow.map
 
 private val Context.aegisDataStore by preferencesDataStore(name = "aegis_settings")
 
-enum class ThemeMode(val title: String) { Dark("Dark"), Light("Light"), System("System") }
+/** Light is the default. */
+enum class ThemeMode(val title: String) { Light("Light"), Dark("Dark"), System("System") }
+
+/** Reduced removes movement and keeps gentle fades. System follows the device's "remove animations" setting. */
+enum class MotionMode(val title: String) { Normal("Normal"), Reduced("Reduced"), System("System") }
 
 /** Values map to the backend's modelOverride field (core/input.js). null = "auto". */
 enum class ModelChoice(val wire: String?, val title: String, val subtitle: String) {
-    Auto(null, "Auto", "AEGIS picks the best model for each request"),
-    Main("mainBrain", "Main brain", "Complex reasoning, coding and planning"),
-    Fast("fastBrain", "Fast brain", "Quick, conversational answers"),
-    Fallback("fallback", "Gemini", "Use the fallback provider directly")
+    Auto(null, "Auto", "AEGIS picks the best model for each message"),
+    Main("mainBrain", "GPT-OSS 120B", "Best for complex reasoning, coding & planning"),
+    Fast("fastBrain", "GPT-OSS 20B", "Fastest, for everyday conversation"),
+    Vision("vision", "Qwen 3.8 27B", "Best for images, screenshots & diagrams"),
+    Fallback("fallback", "Gemini", "AEGIS's secondary AI provider")
 }
+
+const val DEFAULT_PROFILE_NAME = "Ajaz"
 
 data class AppSettings(
     val baseUrl: String = "",
-    val voiceReply: Boolean = false,
+    /** Also speak the reply to microphone (voice-input) messages. Voice mode always speaks. */
+    val voiceInputReply: Boolean = false,
     val model: ModelChoice = ModelChoice.Auto,
-    val theme: ThemeMode = ThemeMode.Dark,
-    val profileName: String = "",
+    val theme: ThemeMode = ThemeMode.Light,
+    val motion: MotionMode = MotionMode.System,
+    val profileName: String = DEFAULT_PROFILE_NAME,
     val profession: String = "",
     val about: String = ""
 ) {
@@ -43,9 +52,10 @@ data class AppSettings(
 class SettingsStore(private val context: Context) {
     private object Keys {
         val baseUrl = stringPreferencesKey("base_url")
-        val voiceReply = booleanPreferencesKey("voice_reply")
+        val voiceInputReply = booleanPreferencesKey("voice_input_reply")
         val model = stringPreferencesKey("model_choice")
         val theme = stringPreferencesKey("theme_mode")
+        val motion = stringPreferencesKey("motion_mode")
         val name = stringPreferencesKey("profile_name")
         val profession = stringPreferencesKey("profile_profession")
         val about = stringPreferencesKey("profile_about")
@@ -54,23 +64,25 @@ class SettingsStore(private val context: Context) {
     val settings: Flow<AppSettings> = context.aegisDataStore.data.map { p ->
         AppSettings(
             baseUrl = p[Keys.baseUrl].orEmpty(),
-            voiceReply = p[Keys.voiceReply] ?: false,
+            voiceInputReply = p[Keys.voiceInputReply] ?: false,
             model = p[Keys.model]?.let { runCatching { ModelChoice.valueOf(it) }.getOrNull() } ?: ModelChoice.Auto,
-            theme = p[Keys.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.Dark,
-            profileName = p[Keys.name].orEmpty(),
+            theme = p[Keys.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.Light,
+            motion = p[Keys.motion]?.let { runCatching { MotionMode.valueOf(it) }.getOrNull() } ?: MotionMode.System,
+            // the name key is absent until the user edits the profile; "Ajaz" is the initial value
+            profileName = p[Keys.name] ?: DEFAULT_PROFILE_NAME,
             profession = p[Keys.profession].orEmpty(),
             about = p[Keys.about].orEmpty()
         )
     }
 
     suspend fun setBaseUrl(value: String) = context.aegisDataStore.edit { it[Keys.baseUrl] = value }
-    suspend fun setVoiceReply(value: Boolean) = context.aegisDataStore.edit { it[Keys.voiceReply] = value }
+    suspend fun setVoiceInputReply(value: Boolean) = context.aegisDataStore.edit { it[Keys.voiceInputReply] = value }
     suspend fun setModel(value: ModelChoice) = context.aegisDataStore.edit { it[Keys.model] = value.name }
     suspend fun setTheme(value: ThemeMode) = context.aegisDataStore.edit { it[Keys.theme] = value.name }
-    suspend fun setProfile(name: String, profession: String, about: String) =
-        context.aegisDataStore.edit {
-            it[Keys.name] = name.trim().take(100)
-            it[Keys.profession] = profession.trim().take(100)
-            it[Keys.about] = about.trim().take(1500)
-        }
+    suspend fun setMotion(value: MotionMode) = context.aegisDataStore.edit { it[Keys.motion] = value.name }
+    suspend fun setName(name: String, profession: String) = context.aegisDataStore.edit {
+        it[Keys.name] = name.trim().take(60)
+        it[Keys.profession] = profession.trim().take(100)
+    }
+    suspend fun setAbout(about: String) = context.aegisDataStore.edit { it[Keys.about] = about.trim().take(1500) }
 }

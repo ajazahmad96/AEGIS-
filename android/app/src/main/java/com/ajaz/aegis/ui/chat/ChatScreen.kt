@@ -1,552 +1,396 @@
 package com.ajaz.aegis.ui.chat
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ajaz.aegis.audio.PlaybackState
-import com.ajaz.aegis.data.remote.ActivityEvent
-import com.ajaz.aegis.ui.components.AegisIcons
-import com.ajaz.aegis.ui.components.LogoPlate
-import com.ajaz.aegis.ui.theme.StatusAmber
-import com.ajaz.aegis.ui.theme.StatusGreen
+import com.ajaz.aegis.ui.brand.AegisIcons
+import com.ajaz.aegis.ui.components.CircleButton
+import com.ajaz.aegis.ui.components.ConfirmDialog
+import com.ajaz.aegis.ui.components.LogoMark
+import com.ajaz.aegis.ui.components.PromptDialog
+import com.ajaz.aegis.ui.components.pressable
+import com.ajaz.aegis.ui.theme.Aegis
+import com.ajaz.aegis.ui.theme.aegisTween
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalTime
+import java.io.OutputStreamWriter
 
-@OptIn(ExperimentalMaterial3Api::class)
+private fun greetingFor(hour: Int): String = when (hour) {
+    in 5..11 -> "Good morning"
+    in 12..16 -> "Good afternoon"
+    in 17..20 -> "Good evening"
+    else -> "Good night"
+}
+
+private fun Modifier.fadeTop(height: Dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val h = height.toPx()
+        drawRect(
+            brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = h),
+            size = Size(size.width, h), blendMode = BlendMode.DstIn
+        )
+    }
+
 @Composable
-fun ChatScreen(
-    vm: ChatViewModel,
-    onOpenHistory: () -> Unit,
-    onOpenSettings: () -> Unit
-) {
+fun ChatScreen(vm: ChatViewModel, onOpenSettings: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val conversations by vm.conversations.collectAsStateWithLifecycle()
+    val colors = Aegis.colors
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val reduced = Aegis.reducedMotion
 
-    LaunchedEffect(Unit) { vm.events.collect { snackbar.showSnackbar(it) } }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.cancelRecording() }
+    LaunchedEffect(reduced) { vm.setReducedMotion(reduced) }
+    LaunchedEffect(Unit) { vm.events.collect { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(it) } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (state.voice.phase == VoicePhase.Listening) vm.closeVoice() }
 
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    val focus = remember { FocusRequester() }
+    var hour by remember { mutableStateOf(LocalTime.now().hour) }
+    LaunchedEffect(Unit) { while (true) { delay(60_000); hour = LocalTime.now().hour } }
+
+    // ---- dialogs / menus
+    var convoMenu by remember { mutableStateOf(false) }
+    var renameOpen by remember { mutableStateOf(false) }
+    var clearOpen by remember { mutableStateOf(false) }
+    var deleteOpen by remember { mutableStateOf(false) }
+    var exportText by remember { mutableStateOf("") }
+
+    // ---- system launchers
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(ChatViewModel.MAX_IMAGES)) { uris ->
+        val room = ChatViewModel.MAX_IMAGES - state.pendingImages.size
+        vm.addImages(uris.take(room.coerceAtLeast(0)))
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { uri ->
+        if (uri != null) scope.launch {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { OutputStreamWriter(it, Charsets.UTF_8).use { w -> w.write(exportText) } }
+            }.isSuccess
+            vm.notify(if (ok) "Conversation exported." else "Couldn't export the conversation.")
+        }
+    }
+    var pendingVoiceMode by remember { mutableStateOf(VoiceMode.Input) }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) vm.startRecording()
-        else vm.notify("Microphone permission is needed to send voice messages.")
+        if (granted) vm.openVoice(pendingVoiceMode) else vm.notify("Microphone permission is needed for voice.")
     }
-    val onMic = {
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
-        if (granted) vm.startRecording() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+    fun startVoice(mode: VoiceMode) {
+        pendingVoiceMode = mode
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (granted) vm.openVoice(mode) else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            TopAppBar(
-                title = { ChatTitle(state) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                actions = {
-                    IconButton(onClick = onOpenHistory) {
-                        Icon(AegisIcons.History, contentDescription = "Conversation history")
-                    }
-                    IconButton(onClick = { vm.newConversation() }, enabled = !state.sending && !state.recording) {
-                        Icon(Icons.Default.Add, contentDescription = "New conversation")
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
-                    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(colors.bg)) {
+        val density = LocalDensity.current
+        val fullPx = with(density) { maxWidth.toPx() }
+        val halfPx = (fullPx * 0.5f).coerceIn(with(density) { 280.dp.toPx() }, with(density) { 440.dp.toPx() }).coerceAtMost(fullPx)
+        val drawerW = remember { Animatable(0f) }
+        val drawerSpec = aegisTween<Float>(300)
+        val progress = (drawerW.value / halfPx).coerceIn(0f, 1f)
+
+        fun animateDrawer(target: Float) { scope.launch { drawerW.animateTo(target, drawerSpec) } }
+        fun closeDrawer() = animateDrawer(0f)
+
+        BackHandler(enabled = state.voice.phase != VoicePhase.Hidden) { vm.closeVoice() }
+        BackHandler(enabled = drawerW.value > 0f && state.voice.phase == VoicePhase.Hidden) { closeDrawer() }
+
+        // ============================== main content
+        Column(Modifier.fillMaxSize()) {
+            if (state.isHome) {
+                // Home header: menu (overlay) | AEGIS | temporary chat
+                Box(Modifier.statusBarsPadding().height(64.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
+                    Text("AEGIS", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = colors.ink, modifier = Modifier.align(Alignment.Center))
+                    CircleButton(
+                        if (state.temporaryMode) AegisIcons.ChatTemp else AegisIcons.Chat,
+                        if (state.temporaryMode) "Turn off temporary chat" else "Temporary chat",
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        container = if (state.temporaryMode) colors.accentSoft else colors.btn,
+                        tint = if (state.temporaryMode) colors.accent else colors.ink
+                    ) { vm.toggleTemporaryMode() }
                 }
-            )
-        }
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .consumeWindowInsets(padding)
-                .imePadding()
-        ) {
-            if (!state.serverConfigured) {
-                ServerBanner(onOpenSettings)
-            }
-
-            val listState = rememberLazyListState()
-            val itemCount = state.messages.size + if (state.sending) 1 else 0
-            LaunchedEffect(itemCount) {
-                if (itemCount > 0) listState.animateScrollToItem(itemCount - 1)
-            }
-            val lastId = state.messages.lastOrNull()?.id
-
-            Box(Modifier.weight(1f)) {
-                if (state.messages.isEmpty() && !state.sending) {
-                    EmptyState()
-                } else {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
-                    ) {
-                        items(state.messages, key = { it.id }) { message ->
-                            MessageItem(
-                                message = message,
-                                showRetry = message.isError && message.id == lastId && !state.sending,
-                                onRetry = vm::retry
-                            )
-                        }
-                        if (state.sending) {
-                            item(key = "thinking") { ThinkingIndicator() }
-                        }
-                    }
-                }
-            }
-
-            if (state.playback != PlaybackState.Idle) {
-                PlaybackBar(
-                    paused = state.playback == PlaybackState.Paused,
-                    onPause = vm::pausePlayback,
-                    onResume = vm::resumePlayback,
-                    onStop = vm::stopPlayback
-                )
-            }
-
-            InputBar(
-                state = state,
-                onSend = vm::sendText,
-                onMic = onMic,
-                onCancelRecording = vm::cancelRecording,
-                onFinishRecording = vm::finishRecording
-            )
-        }
-    }
-}
-
-@Composable
-private fun ChatTitle(state: ChatUiState) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        LogoPlate(size = 32.dp)
-        Spacer(Modifier.size(12.dp))
-        Column {
-            Text("AEGIS", style = MaterialTheme.typography.titleMedium)
-            val (label, color) = when {
-                !state.serverConfigured -> "Server not set" to MaterialTheme.colorScheme.onSurfaceVariant
-                state.recording -> "Recording…" to MaterialTheme.colorScheme.error
-                state.sending -> "Thinking…" to MaterialTheme.colorScheme.primary
-                state.connection == ConnectionState.Online -> "Online" to StatusGreen
-                state.connection == ConnectionState.Offline -> "Offline" to MaterialTheme.colorScheme.error
-                else -> "Ready" to MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            Text(label, style = MaterialTheme.typography.labelSmall, color = color)
-        }
-    }
-}
-
-@Composable
-private fun ServerBanner(onOpenSettings: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        Row(
-            Modifier.padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "Set your AEGIS server URL to start chatting.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = onOpenSettings) { Text("Settings") }
-        }
-    }
-}
-
-@Composable
-private fun EmptyState() {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        LogoPlate(size = 84.dp)
-        Spacer(Modifier.height(20.dp))
-        Text("AEGIS", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "Adaptive Engine for General Intelligence & Support",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun MessageItem(message: UiMessage, showRetry: Boolean, onRetry: () -> Unit) {
-    if (message.isUser) UserBubble(message) else ModelMessage(message, showRetry, onRetry)
-}
-
-@Composable
-private fun UserBubble(message: UiMessage) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp),
-            modifier = Modifier.widthIn(max = 320.dp)
-        ) {
-            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                SelectionContainer {
-                    Text(
-                        message.text,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                }
-                if (message.viaVoice) {
-                    Text(
-                        "Voice message",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f),
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModelMessage(message: UiMessage, showRetry: Boolean, onRetry: () -> Unit) {
-    val clipboard = LocalClipboardManager.current
-    var stepsOpen by rememberSaveable(message.id) { mutableStateOf(false) }
-    var copied by remember(message.id) { mutableStateOf(false) }
-
-    Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LogoPlate(size = 20.dp)
-            Spacer(Modifier.size(8.dp))
-            Text("AEGIS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            if (!message.modelLabel.isNullOrBlank()) {
-                Text(
-                    "  ·  ${message.modelLabel}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-
-        if (message.isError) {
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text(
-                    message.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.padding(14.dp)
-                )
-            }
-        } else {
-            SelectionContainer { MarkdownText(message.text) }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (!message.isError) {
-                IconButton(
-                    onClick = {
-                        clipboard.setText(AnnotatedString(message.text))
-                        copied = true
-                    },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        AegisIcons.Copy,
-                        contentDescription = "Copy response",
-                        tint = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                if (copied) {
-                    Text("Copied", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-            if (showRetry) {
-                TextButton(onClick = onRetry) { Text("Retry") }
-            }
-            if (message.activity.isNotEmpty()) {
-                TextButton(onClick = { stepsOpen = !stepsOpen }) {
-                    Text(if (stepsOpen) "Hide steps" else "Steps (${message.activity.size})")
-                }
-            }
-        }
-
-        AnimatedVisibility(visible = stepsOpen) {
-            ActivitySteps(message.activity)
-        }
-    }
-}
-
-@Composable
-private fun ActivitySteps(events: List<ActivityEvent>) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            events.forEach { e ->
-                Row(verticalAlignment = Alignment.Top) {
-                    val dot = when (e.status) {
-                        "success" -> StatusGreen
-                        "warning" -> StatusAmber
-                        "error" -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.primary
-                    }
-                    Box(
-                        Modifier
-                            .padding(top = 6.dp)
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(dot)
-                    )
-                    Spacer(Modifier.size(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(e.title, style = MaterialTheme.typography.labelLarge)
-                        if (e.description.isNotBlank()) {
-                            Text(
-                                e.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Text(
-                        "+${e.t} ms",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThinkingIndicator() {
-    val transition = rememberInfiniteTransition(label = "thinking")
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        LogoPlate(size = 20.dp)
-        Spacer(Modifier.size(10.dp))
-        repeat(3) { i ->
-            val a by transition.animateFloat(
-                initialValue = 0.25f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 600, delayMillis = i * 150),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "dot$i"
-            )
-            Box(
-                Modifier
-                    .padding(end = 6.dp)
-                    .size(8.dp)
-                    .alpha(a)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-        }
-        Text(
-            "AEGIS is working on it",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun PlaybackBar(paused: Boolean, onPause: () -> Unit, onResume: () -> Unit, onStop: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-    ) {
-        Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (paused) "Reply paused" else "Playing reply",
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = if (paused) onResume else onPause) {
-                Icon(
-                    if (paused) AegisIcons.Play else AegisIcons.Pause,
-                    contentDescription = if (paused) "Resume" else "Pause"
-                )
-            }
-            IconButton(onClick = onStop) { Icon(AegisIcons.Stop, contentDescription = "Stop") }
-        }
-    }
-}
-
-@Composable
-private fun InputBar(
-    state: ChatUiState,
-    onSend: (String) -> Boolean,
-    onMic: () -> Unit,
-    onCancelRecording: () -> Unit,
-    onFinishRecording: () -> Unit
-) {
-    var text by rememberSaveable { mutableStateOf("") }
-
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.Bottom
-    ) {
-        if (state.recording) {
-            RecordingBar(state.recordSeconds, onCancelRecording, onFinishRecording)
-        } else {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { if (it.length <= ChatViewModel.MAX_INPUT_CHARS) text = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Message AEGIS") },
-                shape = RoundedCornerShape(26.dp),
-                maxLines = 5,
-                enabled = !state.sending,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                    disabledBorderColor = MaterialTheme.colorScheme.outlineVariant
-                )
-            )
-            Spacer(Modifier.size(8.dp))
-            if (text.isBlank()) {
-                FilledIconButton(
-                    onClick = onMic,
-                    enabled = !state.sending,
-                    modifier = Modifier.size(52.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.primary
-                    )
-                ) { Icon(AegisIcons.Mic, contentDescription = "Record voice message") }
             } else {
-                FilledIconButton(
-                    onClick = { if (onSend(text)) text = "" },
-                    enabled = !state.sending,
-                    modifier = Modifier.size(52.dp)
-                ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send") }
+                // Chat header: menu (overlay) | new chat + more
+                Box(Modifier.statusBarsPadding().height(64.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
+                    Row(
+                        Modifier.align(Alignment.CenterEnd).height(44.dp).clip(RoundedCornerShape(50)).background(colors.btn).padding(horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircleButton(AegisIcons.EditSquare, "New chat", size = 40.dp, container = Color.Transparent) { vm.newConversation() }
+                        Box {
+                            CircleButton(AegisIcons.More, "Conversation options", size = 40.dp, container = Color.Transparent) { convoMenu = true }
+                            DropdownMenu(expanded = convoMenu, onDismissRequest = { convoMenu = false }, modifier = Modifier.background(colors.surface)) {
+                                @Composable fun item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, danger: Boolean = false, run: () -> Unit) =
+                                    DropdownMenuItem(
+                                        text = { Text(label, color = if (danger) colors.danger else colors.ink) },
+                                        leadingIcon = { Icon(icon, null, tint = if (danger) colors.danger else colors.ink) },
+                                        onClick = { convoMenu = false; run() }
+                                    )
+                                item("Rename", AegisIcons.Pencil) { renameOpen = true }
+                                if (state.active?.temporary != true) item(if (state.active?.pinned == true) "Unpin chat" else "Pin chat", AegisIcons.Pin) { vm.togglePinActive() }
+                                item("Share conversation", AegisIcons.Share) {
+                                    scope.launch {
+                                        val text = vm.activeMarkdown() ?: return@launch
+                                        val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text); putExtra(Intent.EXTRA_SUBJECT, vm.activeTitle()) }
+                                        context.startActivity(Intent.createChooser(send, "Share conversation"))
+                                    }
+                                }
+                                item("Export conversation", AegisIcons.Export) {
+                                    scope.launch {
+                                        exportText = vm.activeMarkdown() ?: return@launch
+                                        val safe = vm.activeTitle().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40).ifEmpty { "conversation" }
+                                        exportLauncher.launch("aegis-$safe.md")
+                                    }
+                                }
+                                item("Clear conversation", AegisIcons.Eraser) { clearOpen = true }
+                                item("Delete conversation", AegisIcons.Trash, danger = true) { deleteOpen = true }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- body
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (state.isHome && !state.sending) {
+                    Welcome(greetingFor(hour), state.profileName, state.temporaryMode, !state.serverConfigured, onOpenSettings, Modifier.fillMaxSize())
+                } else {
+                    val listState = rememberLazyListState()
+                    MessageList(
+                        state = state, listState = listState,
+                        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 16.dp),
+                        onRetry = vm::retry, onRegenerate = vm::regenerate,
+                        onEdit = { t -> field = TextFieldValue(t, TextRange(t.length)); runCatching { focus.requestFocus() } },
+                        modifier = Modifier.fillMaxSize().widthIn(max = 760.dp).align(Alignment.TopCenter).fadeTop(28.dp)
+                    )
+                }
+            }
+
+            // ---- dock: quick actions (Home) + composer
+            Column(
+                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).padding(horizontal = 14.dp).padding(top = 6.dp, bottom = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (state.isHome && field.text.isEmpty() && state.pendingImages.isEmpty()) {
+                    QuickActions(Modifier.widthIn(max = 760.dp).fillMaxWidth()) { prompt ->
+                        field = TextFieldValue(prompt, TextRange(prompt.length)); runCatching { focus.requestFocus() }
+                    }
+                }
+                Composer(
+                    value = field, onValueChange = { field = it }, card = !state.isHome, generating = state.generating,
+                    images = state.pendingImages, onRemoveImage = vm::removeImage,
+                    onPickImages = {
+                        if (state.pendingImages.size >= ChatViewModel.MAX_IMAGES) vm.notify("You can attach up to ${ChatViewModel.MAX_IMAGES} images.")
+                        else imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    onMic = { startVoice(VoiceMode.Input) }, onVoiceMode = { startVoice(VoiceMode.Conversation) },
+                    onSend = { if (vm.sendText(field.text)) field = TextFieldValue() },
+                    onStop = vm::stop, focusRequester = focus,
+                    modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()
+                )
+            }
+        }
+
+        // ============================== drawer layer
+        if (drawerW.value > 0f) {
+            Box(
+                Modifier.fillMaxSize().background(colors.scrim.copy(alpha = colors.scrim.alpha * progress))
+                    .pointerInput(Unit) { detectTap { closeDrawer() } }
+            )
+        }
+        val dwDp = with(density) { drawerW.value.toDp() }
+        Box(
+            Modifier.fillMaxHeight().width(dwDp).clipToBounds().background(colors.bg)
+                .draggable(
+                    orientation = Orientation.Horizontal,
+                    state = rememberDraggableState { d -> scope.launch { drawerW.snapTo((drawerW.value + d).coerceIn(0f, fullPx)) } },
+                    onDragStopped = { v ->
+                        val stops = listOf(0f, halfPx, fullPx)
+                        val cur = drawerW.value
+                        val target = when {
+                            v > 1200f -> stops.firstOrNull { it > cur + 8f } ?: fullPx
+                            v < -1200f -> stops.lastOrNull { it < cur - 8f } ?: 0f
+                            else -> stops.minByOrNull { kotlin.math.abs(it - cur) } ?: 0f
+                        }
+                        scope.launch { drawerW.animateTo(target, drawerSpec) }
+                    }
+                )
+        ) {
+            DrawerContent(
+                conversations = conversations, activeId = state.active?.id,
+                onOpen = { id -> vm.openConversation(id); field = TextFieldValue(); closeDrawer() },
+                onNewChat = { vm.newConversation(); field = TextFieldValue(); closeDrawer() },
+                onSettings = { closeDrawer(); onOpenSettings() },
+                modifier = Modifier.requiredWidth(maxOf(dwDp, 280.dp)).fillMaxHeight()
+            )
+        }
+
+        // hamburger <-> back arrow, always above the drawer
+        Box(
+            Modifier.statusBarsPadding().padding(start = 16.dp, top = 10.dp).size(44.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(colors.btn).pressable { if (drawerW.value > 0f) closeDrawer() else animateDrawer(halfPx) },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(AegisIcons.Menu, "Open menu", tint = colors.ink, modifier = Modifier.graphicsLayer { alpha = 1f - progress; rotationZ = -70f * progress })
+            Icon(AegisIcons.ArrowLeft, "Close menu", tint = colors.ink, modifier = Modifier.graphicsLayer { alpha = progress; rotationZ = 70f * (1f - progress) })
+        }
+
+        // ============================== voice + feedback layers
+        VoiceOverlay(
+            voice = state.voice, onClose = vm::closeVoice, onSend = vm::finishVoice, onSpeakAgain = vm::speakAgain,
+            onStopGenerating = vm::stop, onStopSpeaking = vm::stopPlayback
+        )
+        if (state.playback != PlaybackState.Idle && state.voice.phase == VoicePhase.Hidden) {
+            Row(
+                Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 150.dp)
+                    .clip(RoundedCornerShape(50)).background(colors.surface2).padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(if (state.playback == PlaybackState.Paused) "Reply paused" else "Playing reply", color = colors.ink, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
+                CircleButton(if (state.playback == PlaybackState.Paused) AegisIcons.Play else AegisIcons.Pause, if (state.playback == PlaybackState.Paused) "Resume" else "Pause", size = 40.dp, container = Color.Transparent) {
+                    if (state.playback == PlaybackState.Paused) vm.resumePlayback() else vm.pausePlayback()
+                }
+                CircleButton(AegisIcons.Stop, "Stop", size = 40.dp, container = Color.Transparent) { vm.stopPlayback() }
+            }
+        }
+        SnackbarHost(
+            snackbar, modifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.navigationBars).padding(bottom = 120.dp)
+        ) { data -> Snackbar(data, shape = RoundedCornerShape(50), containerColor = colors.ink, contentColor = colors.bg) }
+
+        if (renameOpen) PromptDialog("Rename conversation", state.active?.title.orEmpty(), onConfirm = { vm.renameActive(it); renameOpen = false }, onDismiss = { renameOpen = false })
+        if (clearOpen) ConfirmDialog("Clear this conversation?", "All messages will be removed. The chat stays in your history.", "Clear", danger = true,
+            onConfirm = { vm.clearActive(); clearOpen = false }, onDismiss = { clearOpen = false })
+        if (deleteOpen) ConfirmDialog("Delete this conversation?", "This can't be undone.", "Delete", danger = true,
+            onConfirm = { vm.deleteActive(); deleteOpen = false }, onDismiss = { deleteOpen = false })
+    }
+}
+
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.detectTap(onTap: () -> Unit) {
+    androidx.compose.foundation.gestures.detectTapGestures(onTap = { onTap() })
+}
+
+@Composable
+private fun Welcome(greeting: String, name: String, temporary: Boolean, needsServer: Boolean, onSetup: () -> Unit, modifier: Modifier) {
+    val colors = Aegis.colors
+    Column(modifier.padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+        LogoMark(128.dp)
+        Spacer(Modifier.height(30.dp))
+        Text(if (name.isBlank()) greeting else "$greeting, $name", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = colors.ink, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text("How can I help you today?", fontSize = 18.sp, color = colors.muted, textAlign = TextAlign.Center)
+        if (needsServer) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "Connect to your AEGIS server", color = colors.accent, style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(colors.accentSoft).pressable { onSetup() }.padding(horizontal = 16.dp, vertical = 9.dp)
+            )
+        }
+        if (temporary) {
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.clip(RoundedCornerShape(50)).background(colors.accentSoft).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(AegisIcons.ChatTemp, null, tint = colors.accent, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(6.dp))
+                Text("Temporary chat · not saved", style = MaterialTheme.typography.bodySmall, color = colors.accent)
             }
         }
     }
 }
 
 @Composable
-private fun RecordingBar(seconds: Int, onCancel: () -> Unit, onFinish: () -> Unit) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(26.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            Modifier.padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.error)
-            )
-            Spacer(Modifier.size(10.dp))
-            Text(
-                "Recording  %d:%02d".format(seconds / 60, seconds % 60),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.weight(1f)
-            )
-            IconButton(onClick = onCancel) { Icon(Icons.Default.Close, contentDescription = "Cancel recording") }
-            FilledIconButton(onClick = onFinish) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send recording")
+private fun QuickActions(modifier: Modifier, onPick: (String) -> Unit) {
+    val colors = Aegis.colors
+    Column(modifier.padding(start = 8.dp, bottom = 8.dp)) {
+        listOf(
+            Triple(AegisIcons.Graduation, "Learn something", "I want to learn something new. Teach me about "),
+            Triple(AegisIcons.Image, "Create an image", "Help me create an image of "),
+            Triple(AegisIcons.Pencil, "Write or edit", "Help me write or edit: ")
+        ).forEach { (icon, label, prompt) ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressable { onPick(prompt) }.padding(horizontal = 8.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(icon, null, tint = colors.muted)
+                Spacer(Modifier.size(16.dp))
+                Text(label, fontSize = 17.sp, color = colors.muted)
             }
         }
     }
