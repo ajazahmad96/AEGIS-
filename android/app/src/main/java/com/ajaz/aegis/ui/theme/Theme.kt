@@ -49,7 +49,7 @@ val LightAegisColors = AegisColors(
     ink = Color(0xFF15191F), muted = Color(0xFF7B8490),
     accent = Color(0xFF3478B8), accentStrong = Color(0xFF3478B8), navy = Color(0xFF1E4A75), accentSoft = Color(0x245B9BD5),
     danger = Color(0xFFD64545), success = Color(0xFF2E9E5B), warning = Color(0xFFB7791F),
-    bubbleBg = Color(0xFFE3EEF9), bubbleBorder = Color(0x333478B8), scrim = Color(0x6B0F1620)
+    bubbleBg = Color(0xFFD6E8F6), bubbleBorder = Color(0x333478B8), scrim = Color(0x6B0F1620)
 )
 
 val DarkAegisColors = AegisColors(

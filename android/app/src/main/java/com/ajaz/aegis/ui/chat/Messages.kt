@@ -103,7 +103,7 @@ private fun UserBubble(m: UiMessage, onEdit: (String) -> Unit, enabled: Boolean)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         Surface(
             color = colors.bubbleBg, shape = RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp),
-            border = BorderStroke(1.dp, colors.bubbleBorder), modifier = Modifier.widthIn(max = 320.dp)
+            modifier = Modifier.widthIn(max = 320.dp)
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                 if (m.imageCount > 0) Text(
@@ -166,17 +166,14 @@ private fun AiMessage(
 @Composable
 private fun ThinkingToggle(events: List<ActivityEvent>, open: Boolean, onToggle: () -> Unit) {
     val colors = Aegis.colors
-    val failed = events.none { it.type == "complete" }
     Column {
-        Surface(
-            shape = RoundedCornerShape(50), color = colors.surface, border = BorderStroke(1.dp, if (open) colors.accent else colors.hairline),
-            modifier = Modifier.clip(RoundedCornerShape(50)).pressable { onToggle() }
+        Row(
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).pressable { onToggle() }.padding(vertical = 4.dp, horizontal = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(Modifier.padding(start = 12.dp, end = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (failed) AegisIcons.Warning else AegisIcons.Check, null, tint = if (failed) colors.warning else colors.success, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.size(7.dp))
-                Text(if (open) "Hide thinking" else "Show thinking", style = MaterialTheme.typography.labelLarge, color = if (open) colors.ink else colors.muted)
-            }
+            Icon(if (open) AegisIcons.ChevronDown else AegisIcons.ChevronRight, null, tint = colors.muted, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.size(5.dp))
+            Text(if (open) "Hide thinking" else "Show thinking", style = MaterialTheme.typography.labelMedium, color = colors.muted)
         }
         AnimatedVisibility(visible = open, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
             Surface(
