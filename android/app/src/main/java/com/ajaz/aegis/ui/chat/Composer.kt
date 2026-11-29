@@ -26,7 +26,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -80,9 +79,8 @@ fun Composer(
         hasContent -> ActionState.Send
         else -> ActionState.Voice
     }
-    var lines by remember { mutableIntStateOf(1) }
     var focused by remember { mutableStateOf(false) }
-    val expanded = card || lines > 1
+    val expanded = card
     var plusMenu by remember { mutableStateOf(false) }
 
     val curValue by rememberUpdatedState(value)
@@ -98,8 +96,7 @@ fun Composer(
                 onValueChange = { v -> if (v.text.length <= ChatViewModel.MAX_INPUT_CHARS) curChange(v) },
                 textStyle = style,
                 cursorBrush = SolidColor(c.accentStrong),
-                maxLines = 6,
-                onTextLayout = { lines = it.lineCount },
+                maxLines = if (curCard) 6 else 1,
                 modifier = mod.focusRequester(focusRequester).onFocusChanged { focused = it.isFocused },
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
