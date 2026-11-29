@@ -82,7 +82,7 @@ fun MessageList(
     ) {
         items(state.messages, key = { it.id }) { m ->
             Box(Modifier.fillMaxWidth()) {
-                if (m.isUser) UserBubble(m, onEdit, enabled = !state.generating)
+                if (m.isUser) UserBubble(m)
                 else AiMessage(
                     m,
                     shownText = if (m.id == state.revealingId) m.text.take(state.revealChars) else m.text,
@@ -98,7 +98,7 @@ fun MessageList(
 }
 
 @Composable
-private fun UserBubble(m: UiMessage, onEdit: (String) -> Unit, enabled: Boolean) {
+private fun UserBubble(m: UiMessage) {
     val colors = Aegis.colors
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         Surface(
@@ -114,10 +114,6 @@ private fun UserBubble(m: UiMessage, onEdit: (String) -> Unit, enabled: Boolean)
                 if (m.viaVoice) Text("Voice message", style = MaterialTheme.typography.labelSmall, color = colors.muted, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        Box(
-            Modifier.padding(top = 4.dp).size(34.dp).clip(CircleShape).alpha(if (enabled) 1f else 0.4f).pressable(enabled = enabled) { onEdit(m.text) },
-            contentAlignment = Alignment.Center
-        ) { Icon(AegisIcons.Pencil, "Edit message", tint = colors.muted, modifier = Modifier.size(17.dp)) }
     }
 }
 
