@@ -4,30 +4,43 @@ import { runPipeline } from '../core/pipeline.js';
 import { isGroqConfigured } from '../core/providers/groq.js';
 import { isGeminiConfigured } from '../core/providers/gemini.js';
 import { InputError, USER_MESSAGES, logDiagnostic } from '../core/errors.js';
+import { applyCors } from '../core/cors.js';
+import { authenticate, AuthError } from '../core/supabase/client.js';
+import { getMemoryContext } from '../core/memory.js';
+import { latestUserText } from '../core/input.js';
 
 export default async function handler(req, res) {
     // =========================================================
-    // CORS
+    // CORS  (browser origins restricted - see core/cors.js)
     // =========================================================
-    res.setHeader('Access-Control-Allow-Credentials', 'true');
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader(
-        'Access-Control-Allow-Methods',
-        'GET,OPTIONS,PATCH,DELETE,POST,PUT'
-    );
-    res.setHeader(
-        'Access-Control-Allow-Headers',
-        'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
-    );
+    if (!applyCors(req, res)) {
+        return res.status(403).json({ error: 'Origin not allowed.' });
+    }
 
     if (req.method === 'OPTIONS') {
-        return res.status(200).end();
+        return res.status(204).end();
     }
 
     if (req.method !== 'POST') {
         return res.status(405).json({
             error: `Method ${req.method} Not Allowed`
         });
+    }
+
+    // =========================================================
+    // AUTHENTICATION
+    // The Supabase access token is verified server-side. The user id
+    // comes ONLY from the verified token, never from the request body.
+    // =========================================================
+    let auth;
+    try {
+        auth = await authenticate(req);
+    } catch (error) {
+        if (error instanceof AuthError) {
+            return res.status(error.status).json({ error: error.userMessage, code: error.code });
+        }
+        logDiagnostic('auth_failed', { message: error?.message });
+        return res.status(401).json({ error: 'Please sign in to use AEGIS.', code: 'unauthorized' });
     }
 
     // =========================================================
@@ -62,6 +75,15 @@ export default async function handler(req, res) {
     }
 
     const { userProfile } = req.body || {};
+
+    // =========================================================
+    // CLOUD MEMORY (relevant items only, RLS-protected, user-scoped)
+    // =========================================================
+    const memoryContext = await getMemoryContext({
+        token: auth.token,
+        userId: auth.user.id,
+        queryText: latestUserText(input.contents)
+    });
 
     // =========================================================
     // USER PROFILE
@@ -174,6 +196,7 @@ actually provides it through a tool.
 
 USER CONTEXT
 ${userInfoContext || 'No additional user profile was provided.'}
+${memoryContext}
 
 PERSONALIZATION
 - Use relevant supplied user information naturally.

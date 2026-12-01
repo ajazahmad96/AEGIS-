@@ -4,13 +4,68 @@
 
 | Part | Where | What it is |
 |---|---|---|
-| Web app + backend | `index.html`, `api/`, `core/` | Vercel serverless backend (Groq, Gemini fallback, Whisper, Orpheus) and the web client. **Backend unchanged.** |
+| Web app + backend | `index.html`, `api/`, `core/` | Vercel serverless backend (Groq, Gemini fallback, Whisper, Orpheus) and the web client. Now verifies Supabase sign-in on every chat request (see *Accounts, cloud sync & memory*). |
 | Native Android app | `android/` | Kotlin + Jetpack Compose client for the same backend, over HTTPS. |
 | Shared brand & icon assets | `assets/`, `tools/` | SVG logo/icon masters, the AEGIS icon family, and the scripts that generate every platform asset from them. |
 
 The apps are only interfaces. AEGIS's personality, model routing and all provider keys stay on the Vercel backend (`api/chat.js`, `core/*`). No keys are in the web page or the APK.
 
 > `core/inpuut.js` and `core/pipeeeline.js` are older copies; nothing imports them. They were left untouched.
+
+---
+
+## Accounts, cloud sync & memory
+
+AEGIS now signs users in with **Supabase Auth** and keeps **one shared cloud history and one shared memory** across the Web app and the Android app. The AI pipeline (Groq → Gemini, routing, vision, voice, system instructions, response format) is unchanged.
+
+| Piece | Where |
+|---|---|
+| Server: JWT verification, CORS lock-down | `core/supabase/client.js`, `core/cors.js`, `api/chat.js` |
+| Server: relevant-memory retrieval + controlled extraction | `core/memory.js`, `api/memory.js` |
+| Server: public client config (URL + publishable key) | `api/config.js` |
+| Web: auth screens + session | `js/aegis-auth.js` (+ markup/CSS in `index.html`) |
+| Web: offline-first sync, memory, profile | `js/aegis-cloud.js` |
+| Android: auth (REST + PKCE), encrypted session | `android/.../data/auth/*` |
+| Android: sync engine, memory repo, REST client | `android/.../data/cloud/*`, Room v3 (`data/local/*`) |
+| Android UI | `ui/auth/*`, `ui/settings/AccountMemorySections.kt` (inside Profile / Customize AEGIS) |
+| Database | `supabase/00_inspect_schema.sql`, `01_aegis_cloud_sync.sql`, `02_verify_rls.sql` |
+| Tests | `tests/` (`npm test`) |
+
+### Setup, in this order
+
+**1 · Database** (Supabase → SQL Editor, project *AEGIS-Core*)
+1. Run `supabase/00_inspect_schema.sql` (read-only) and compare the output with the column list at the top of `01_aegis_cloud_sync.sql`. If your existing column names differ (e.g. `messages.text` instead of `content`, a CHECK on `messages.role`), adjust the migration/clients **before** continuing.
+2. Run `supabase/01_aegis_cloud_sync.sql`. It is idempotent and never drops tables, columns, policies or data. It only adds missing columns/indexes/triggers and creates own-row policies for a table that has *none*.
+3. Optional: `supabase/02_verify_rls.sql` (two test users) to prove isolation.
+
+**2 · Supabase Auth settings** (Authentication → URL Configuration)
+- *Site URL*: your production web URL.
+- *Redirect URLs* — add: `https://<your-production-domain>/**`, any preview domains you use, and **`aegis://auth/callback`** (Android).
+- Keep *Confirm email* ON. Google provider is already configured (the Google OAuth client's redirect URI stays the Supabase callback `https://voxcitryotbadhrkgxfb.supabase.co/auth/v1/callback`; nothing Android-specific is needed in Google Console because the app goes through Supabase).
+
+**3 · Vercel environment variables** (Production, Preview, Development)
+
+| Variable | Required | Notes |
+|---|---|---|
+| `SUPABASE_URL` | yes | already set |
+| `SUPABASE_PUBLISHABLE_KEY` | yes | already set. Public by design. |
+| `GROQ_API_KEY`, `GEMINI_API_KEY[_1..4]` | as before | unchanged |
+| `ALLOWED_ORIGINS` | optional | comma-separated extra browser origins (e.g. a custom domain). The deployment's own host is always allowed. |
+
+No secret/`service_role` key is used anywhere. Never add one.
+
+**4 · Android build**
+- `android/gradle.properties` already contains `SUPABASE_URL`. Provide the **publishable** key as `SUPABASE_PUBLISHABLE_KEY` via `-P`, `~/.gradle/gradle.properties`, or the GitHub secret of the same name (the workflow passes it through).
+- In the app: Settings → General → server URL (as before), then sign in.
+
+### How it behaves
+- **Sessions are independent.** Web logout calls `signOut({scope:'local'})`; Android calls `/auth/v1/logout?scope=local`. Neither signs the other out. Sessions persist across reloads / browser restarts (web, supabase-js) and across app and phone restarts (Android, Keystore-encrypted storage). A refresh that fails only because the device is offline never logs the user out.
+- **Existing chats are kept.** On first sign-in, chats that already exist on the device (web localStorage, Android Room) are claimed by that account and uploaded once; ids are stable UUIDs and uploads are upserts, so restarts/retries cannot duplicate. Local data is never deleted before it is uploaded. Signing in as a *different* account on a device wipes the previous account's cache (never mixed).
+- **Privacy.** Only titles and plain text messages are uploaded. Images, files, base64, URLs, attachment counts and "thinking" steps are never sent or stored (Android's old `imageCount` column is zeroed by the migration). Temporary chats are never queued, migrated, remembered or extracted.
+- **Memory.** Server-side extraction runs after a finished reply in a normal chat (conservative prompt + sensitive-pattern filter + de-duplication), retrieval injects at most 6 relevant memories (~1.2 KB) per request, and memory can be viewed/edited/deleted/cleared/disabled in **Customize AEGIS** on both apps. Disabling stops creation *and* retrieval; existing memories are kept.
+- **Conflicts.** Title/pin: newest edit wins (client `metaAt`, enforced again by a Postgres trigger). Last-activity only moves forward. Changes are discovered with a **server** timestamp, so edits uploaded late are not missed.
+
+Run the automated checks with `npm test`. See `docs/AEGIS-V2-CLOUD-REPORT.md` for the verification report, security summary, file list and known limitations.
 
 ---
 

@@ -1,5 +1,6 @@
 package com.ajaz.aegis.data
 
+import com.ajaz.aegis.data.cloud.SyncEngine
 import com.ajaz.aegis.data.local.ChatDao
 import com.ajaz.aegis.data.local.ConversationEntity
 import com.ajaz.aegis.data.local.MessageEntity
@@ -34,6 +35,9 @@ class ChatRepository(
     private val api: AegisApi,
     private val json: Json
 ) {
+    /** Set by the app container; null only in tests. Every change below is queued for cloud sync (never for temporary chats). */
+    var sync: SyncEngine? = null
+
     companion object {
         const val ROLE_USER = "user"
         const val ROLE_MODEL = "model"
@@ -48,9 +52,11 @@ class ChatRepository(
 
     suspend fun createConversation(title: String, temporary: Boolean = false): Long {
         val now = System.currentTimeMillis()
-        return dao.insertConversation(
-            ConversationEntity(title = title, createdAt = now, updatedAt = now, temporary = temporary)
+        val id = dao.insertConversation(
+            ConversationEntity(title = title, createdAt = now, updatedAt = now, temporary = temporary, metaAt = now, ownerId = sync?.userId)
         )
+        if (!temporary) sync?.enqueueConv(id)
+        return id
     }
 
     /** Returns the id of the inserted message. */
@@ -65,6 +71,8 @@ class ChatRepository(
         imageCount: Int = 0
     ): Long {
         val now = System.currentTimeMillis()
+        // Attachment metadata is never persisted: the count is deliberately NOT written to the database
+        // (the parameter is kept so callers compile; the view model remembers it in memory for this session).
         val id = dao.insertMessage(
             MessageEntity(
                 conversationId = conversationId,
@@ -75,29 +83,67 @@ class ChatRepository(
                 isError = isError,
                 viaVoice = viaVoice,
                 createdAt = now,
-                imageCount = imageCount
+                imageCount = 0
             )
         )
         dao.touch(conversationId, now)
+        if (!isError) sync?.enqueueConv(conversationId)
         return id
     }
 
-    suspend fun updateMessageText(messageId: Long, text: String) = dao.updateMessageText(messageId, text)
-    suspend fun deleteMessage(messageId: Long) = dao.deleteMessage(messageId)
-    suspend fun rename(id: Long, title: String) = dao.rename(id, titleFrom(title))
-    suspend fun setPinned(id: Long, pinned: Boolean) = dao.setPinned(id, pinned)
-    suspend fun clearMessages(id: Long) = dao.clearMessages(id)
+    suspend fun updateMessageText(messageId: Long, text: String) {
+        dao.updateMessageText(messageId, text)
+        dao.messageById(messageId)?.let { sync?.enqueueConv(it.conversationId) }
+    }
+
+    suspend fun deleteMessage(messageId: Long) {
+        val m = dao.messageById(messageId)
+        dao.deleteMessage(messageId)
+        if (m != null && (m.synced || !m.isError)) sync?.enqueueMessageDelete(m, dao.conversationById(m.conversationId))
+    }
+
+    suspend fun rename(id: Long, title: String) {
+        dao.rename(id, titleFrom(title), System.currentTimeMillis()); sync?.enqueueConv(id)
+    }
+
+    suspend fun setPinned(id: Long, pinned: Boolean) {
+        dao.setPinned(id, pinned, System.currentTimeMillis()); sync?.enqueueConv(id)
+    }
+
+    suspend fun clearMessages(id: Long) {
+        val conv = dao.conversationById(id)
+        val at = System.currentTimeMillis()
+        dao.clearMessages(id)
+        dao.markCleared(id, at)
+        if (conv != null) sync?.enqueueClear(conv, at)
+    }
     suspend fun messagesOnce(id: Long): List<MessageEntity> = dao.messagesOnce(id)
     suspend fun allConversationsOnce(): List<ConversationEntity> = dao.conversationsOnce()
     suspend fun deleteTemporary() = dao.deleteTemporary()
 
     suspend fun renameIfVoiceDefault(id: Long, newTitle: String) {
-        if (dao.title(id) == VOICE_TITLE) dao.rename(id, titleFrom(newTitle))
+        if (dao.title(id) == VOICE_TITLE) { dao.rename(id, titleFrom(newTitle), System.currentTimeMillis()); sync?.enqueueConv(id) }
     }
 
     suspend fun deleteTrailingError(id: Long) = dao.deleteTrailingError(id)
-    suspend fun deleteConversation(id: Long) = dao.deleteConversation(id)
-    suspend fun clearAll() = dao.deleteAll()
+    suspend fun deleteConversation(id: Long) {
+        val conv = dao.conversationById(id)
+        dao.deleteConversation(id)
+        if (conv != null) sync?.enqueueDelete(conv)
+    }
+
+    suspend fun clearAll() {
+        val all = dao.conversationsOnce()
+        dao.deleteAll()
+        all.forEach { sync?.enqueueDelete(it) }
+    }
+
+    suspend fun isTemporary(id: Long): Boolean = dao.conversationById(id)?.temporary == true
+
+    suspend fun lastUserText(id: Long): String? = dao.recentNonError(id, 4).firstOrNull { it.role == ROLE_USER }?.text
+
+    /** Aligns one conversation with the cloud when it is opened. */
+    suspend fun openConversation(id: Long) { sync?.openConversation(id) }
 
     /** Recent history in the shape the backend expects (oldest first). Error bubbles are never sent. */
     suspend fun history(id: Long): List<Content> =

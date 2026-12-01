@@ -5,5 +5,8 @@
   "type": "module",
   "engines": {
     "node": "22.x"
+  },
+  "scripts": {
+    "test": "node --test tests/server.test.mjs tests/web-cloud.test.mjs"
   }
 }

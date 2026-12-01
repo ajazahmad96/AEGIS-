@@ -17,6 +17,10 @@ interface AegisApi {
     suspend fun chat(@Url url: String, @Body body: ChatRequest): Response<ChatResponse>
 
     /** The backend answers GET with 405 JSON. That is a cheap "is the server up" check that does not call any AI provider. */
+    /** Asks the server to consider one finished exchange for long-term memory (text only). */
+    @POST
+    suspend fun memory(@Url url: String, @Body body: ExtractRequest): Response<ResponseBody>
+
     @GET
     suspend fun ping(@Url url: String): Response<ResponseBody>
 }

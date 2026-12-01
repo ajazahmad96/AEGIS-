@@ -4,11 +4,19 @@ import android.app.Application
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import androidx.room.Room
 import com.ajaz.aegis.audio.AudioPlayer
 import com.ajaz.aegis.audio.AudioRecorder
 import com.ajaz.aegis.data.ChatRepository
+import com.ajaz.aegis.data.auth.AuthInterceptor
+import com.ajaz.aegis.data.auth.AuthRepository
+import com.ajaz.aegis.data.auth.AuthState
+import com.ajaz.aegis.data.auth.TokenAuthenticator
+import com.ajaz.aegis.data.cloud.MemoryRepository
+import com.ajaz.aegis.data.cloud.SupabaseRest
+import com.ajaz.aegis.data.cloud.SyncEngine
 import com.ajaz.aegis.data.local.AppDatabase
 import com.ajaz.aegis.data.prefs.SettingsStore
 import com.ajaz.aegis.data.remote.AegisApi
@@ -27,7 +35,10 @@ class AegisApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(applicationContext)
-        CoroutineScope(Dispatchers.IO).launch { runCatching { container.cleanUpTemporary() } }
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { container.cleanUpTemporary() }
+            runCatching { container.auth.restore() }   // restores the saved (encrypted) session; offline-safe
+        }
     }
 }
 
@@ -44,15 +55,22 @@ class AppContainer(context: Context) {
 
     val settings = SettingsStore(context)
 
+    /** App-wide scope for background work (token refresh, sync). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val auth = AuthRepository(context, appScope)
+
     private val database: AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "aegis.db")
-            .addMigrations(AppDatabase.MIGRATION_1_2)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
             .build()
 
     private val httpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .readTimeout(100, TimeUnit.SECONDS) // reasoning models + optional speech synthesis can be slow
+        .addInterceptor(AuthInterceptor(auth))      // Supabase access token on /api/chat and /api/memory
+        .authenticator(TokenAuthenticator(auth))    // refresh once on 401
         .build()
 
     // Retrofit requires a base URL to be built. Every call passes its own absolute URL via @Url,
@@ -65,6 +83,23 @@ class AppContainer(context: Context) {
         .create(AegisApi::class.java)
 
     val repository = ChatRepository(database.chatDao(), api, json)
+
+    private val rest = SupabaseRest(auth)
+    val memory = MemoryRepository(rest, appContext.getSharedPreferences("aegis_sync", Context.MODE_PRIVATE), api)
+    val sync = SyncEngine(context, database.chatDao(), rest, auth, settings, memory, appScope)
+    init {
+        repository.sync = sync
+        // Sync runs exactly while a verified session exists (independent of which screen is open).
+        appScope.launch {
+            auth.state.collect { st ->
+                when (st) {
+                    is AuthState.SignedIn -> sync.start(st.account.userId)
+                    is AuthState.SignedOut -> sync.stop()
+                    else -> Unit
+                }
+            }
+        }
+    }
     val recorder = AudioRecorder(context)
 
     /** Temporary chats never survive a restart. */

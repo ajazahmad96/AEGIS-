@@ -88,3 +88,6 @@ fun JsonElement?.modelLabel(): String? = when (this) {
     is JsonObject -> (this["label"] as? JsonPrimitive)?.contentOrNull
     else -> null
 }
+
+@kotlinx.serialization.Serializable
+data class ExtractRequest(val action: String = "extract", val userText: String, val assistantText: String)

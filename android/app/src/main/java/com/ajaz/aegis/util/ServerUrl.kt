@@ -34,4 +34,6 @@ object ServerUrl {
     }
 
     fun chatEndpoint(base: String): String = "$base/api/chat"
+
+    fun memoryEndpoint(base: String): String = "$base/api/memory"
 }

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ajaz.aegis.data.remote.UserProfile
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.aegisDataStore by preferencesDataStore(name = "aegis_settings")
@@ -85,4 +86,24 @@ class SettingsStore(private val context: Context) {
         it[Keys.profession] = profession.trim().take(100)
     }
     suspend fun setAbout(about: String) = context.aegisDataStore.edit { it[Keys.about] = about.trim().take(1500) }
+
+    suspend fun current(): AppSettings = settings.first()
+
+    /** True once the user has typed something into the profile (the default name alone does not count). */
+    suspend fun hasEditedProfile(): Boolean {
+        val p = context.aegisDataStore.data.first()
+        return p[Keys.name] != null || !p[Keys.profession].isNullOrEmpty() || !p[Keys.about].isNullOrEmpty()
+    }
+
+    /** Profile values that arrived from the account (cloud). */
+    suspend fun applyCloudProfile(name: String, profession: String, about: String) = context.aegisDataStore.edit {
+        if (name.isNotEmpty()) it[Keys.name] = name.take(60)
+        it[Keys.profession] = profession.take(100)
+        it[Keys.about] = about.take(1500)
+    }
+
+    /** Forget the per-account profile (explicit sign-out). Device preferences (theme, server URL...) are kept. */
+    suspend fun clearProfile() = context.aegisDataStore.edit {
+        it.remove(Keys.name); it.remove(Keys.profession); it.remove(Keys.about)
+    }
 }

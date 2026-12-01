@@ -94,6 +94,8 @@ private val index by lazy {
         Entry("Profile", "Profile", "name profession avatar account greeting", Page.Profile, AegisIcons.User),
         Entry("Custom instructions", "Customize AEGIS", "about you preferences personality respond", Page.Customize, AegisIcons.Gift),
         Entry("Model", "Customize AEGIS", "auto gpt fast main brain gemini vision", Page.Customize, AegisIcons.Cpu),
+        Entry("Memory", "Customize AEGIS", "remember saved memories forget delete edit clear enable disable", Page.Customize, AegisIcons.Cpu),
+        Entry("Account", "Profile", "email sign out logout provider verified session sync", Page.Profile, AegisIcons.User),
         Entry("Theme", "Appearance", "light dark system mode colour color", Page.Appearance, AegisIcons.Sun),
         Entry("Animations", "Appearance", "motion reduced animation movement", Page.Appearance, AegisIcons.Motion),
         Entry("API server URL", "General", "vercel base url endpoint connection test status https", Page.General, AegisIcons.Globe),
@@ -172,7 +174,7 @@ private fun PageScaffold(title: String, onBack: () -> Unit, bottomSpace: Int = 4
 }
 
 @Composable
-private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val colors = Aegis.colors
     Surface(shape = RoundedCornerShape(26.dp), color = colors.surface, border = BorderStroke(1.dp, colors.hairline), modifier = modifier.fillMaxWidth()) {
         Column { content() }
@@ -180,10 +182,10 @@ private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit)
 }
 
 @Composable
-private fun Divider() { Box(Modifier.fillMaxWidth().height(1.dp).background(Aegis.colors.hairline)) }
+internal fun Divider() { Box(Modifier.fillMaxWidth().height(1.dp).background(Aegis.colors.hairline)) }
 
 @Composable
-private fun NavRow(icon: ImageVector?, title: String, subtitle: String? = null, value: String? = null, chevron: Boolean = true, onClick: (() -> Unit)? = null) {
+internal fun NavRow(icon: ImageVector?, title: String, subtitle: String? = null, value: String? = null, chevron: Boolean = true, onClick: (() -> Unit)? = null) {
     val colors = Aegis.colors
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.pressable { onClick() } else Modifier).padding(horizontal = 18.dp, vertical = 15.dp),
@@ -200,12 +202,12 @@ private fun NavRow(icon: ImageVector?, title: String, subtitle: String? = null, 
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Text(text.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, color = Aegis.colors.muted, modifier = Modifier.padding(start = 8.dp, top = 6.dp))
 }
 
 @Composable
-private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+internal fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = Aegis.colors.accentStrong, unfocusedBorderColor = Aegis.colors.hairline,
     focusedTextColor = Aegis.colors.ink, unfocusedTextColor = Aegis.colors.ink, cursorColor = Aegis.colors.accentStrong,
     focusedLabelColor = Aegis.colors.accent, unfocusedLabelColor = Aegis.colors.muted,
@@ -213,7 +215,7 @@ private fun fieldColors() = OutlinedTextFieldDefaults.colors(
 )
 
 @Composable
-private fun PrimaryButton(text: String, enabled: Boolean = true, ghost: Boolean = false, danger: Boolean = false, onClick: () -> Unit) {
+internal fun PrimaryButton(text: String, enabled: Boolean = true, ghost: Boolean = false, danger: Boolean = false, onClick: () -> Unit) {
     val colors = Aegis.colors
     val bg = when { danger -> colors.danger; ghost -> colors.btn; else -> colors.navy }
     Text(
@@ -323,6 +325,7 @@ private fun ProfilePage(s: AppSettings, vm: SettingsViewModel, onBack: () -> Uni
             }
         }
         PrimaryButton("Save profile") { vm.saveProfile(name, prof); onBack() }
+        AccountSection(vm)
     }
 }
 
@@ -340,7 +343,7 @@ private fun CustomizePage(s: AppSettings, vm: SettingsViewModel, onBack: () -> U
                     shape = RoundedCornerShape(14.dp), colors = fieldColors(), modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text("e.g. I prefer concise answers and simple explanations first.", color = colors.muted) }
                 )
-                Text("Sent with every message. Stored only on this device.", fontSize = 12.5.sp, color = colors.muted)
+                Text("Sent with every message. Saved to your account so it follows you across devices.", fontSize = 12.5.sp, color = colors.muted)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -364,6 +367,7 @@ private fun CustomizePage(s: AppSettings, vm: SettingsViewModel, onBack: () -> U
                 }
             }
         }
+        MemorySection(vm)
     }
 }
 
@@ -460,7 +464,7 @@ private fun PrivacyPage(onClearAll: () -> Unit, onExportAll: suspend () -> Strin
     }
     PageScaffold("Privacy & Safety", onBack) {
         Card {
-            NavRow(AegisIcons.Shield, "Stored on this device", "Conversations, your profile and settings are saved on this phone only. Attached images are not saved. Messages are processed by your AEGIS server and its AI providers to produce replies. No provider keys are stored in this app.")
+            NavRow(AegisIcons.Shield, "Stored on this device", "Signed in, your conversations, memories and profile are saved to your AEGIS account and cached on this phone. Temporary chats, attached images and files are never saved. Messages are processed by your AEGIS server and its AI providers to produce replies. No provider keys are stored in this app.")
             Divider()
             NavRow(AegisIcons.Mic, "Microphone", "Requested only when you start a voice recording, and released when it ends.")
         }
@@ -473,11 +477,11 @@ private fun PrivacyPage(onClearAll: () -> Unit, onExportAll: suspend () -> Strin
                 }
             }
             Divider()
-            NavRow(AegisIcons.Trash, "Clear all conversations", "Deletes every saved chat from this device") { confirm = true }
+            NavRow(AegisIcons.Trash, "Clear all conversations", "Deletes every saved chat from your account and this device") { confirm = true }
         }
         message?.let { Text(it, color = colors.accent, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp)) }
     }
-    if (confirm) ConfirmDialog("Clear all conversations?", "Every saved chat will be deleted from this device. This can't be undone.", "Clear all", danger = true,
+    if (confirm) ConfirmDialog("Clear all conversations?", "Every saved chat will be deleted from your account and this device. This can't be undone.", "Clear all", danger = true,
         onConfirm = { onClearAll(); confirm = false; message = "All conversations cleared." }, onDismiss = { confirm = false })
 }
 

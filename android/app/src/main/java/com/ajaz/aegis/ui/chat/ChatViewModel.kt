@@ -107,7 +107,9 @@ private data class LiveState(
     val voice: VoiceUi = VoiceUi(),
     val temporaryMode: Boolean = false,
     val pendingImages: List<PendingImage> = emptyList(),
-    val connection: ConnectionState = ConnectionState.Unknown
+    val connection: ConnectionState = ConnectionState.Unknown,
+    /** Attachment counts for the CURRENT session only (in memory). Never written to the database or the cloud. */
+    val imageCounts: Map<Long, Int> = emptyMap()
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -128,6 +130,15 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     private val conversationId = MutableStateFlow<Long?>(null)
     private val tr = MutableStateFlow(LiveState())
+
+    init {
+        // After sign-out the open conversation belongs to the previous session: go back to the home state.
+        viewModelScope.launch {
+            container.auth.state.collect { st ->
+                if (st is com.ajaz.aegis.data.auth.AuthState.SignedOut) { generationJob?.cancel(); conversationId.value = null }
+            }
+        }
+    }
 
     private var generationJob: Job? = null
     private var recordTimer: Job? = null
@@ -154,7 +165,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         messagesFlow, activeFlow, tr, settings, player.state
     ) { messages, active, t, s, playback ->
         ChatUiState(
-            messages = messages.map { it.toUi() },
+            messages = messages.map { it.toUi(t.imageCounts) },
             active = active,
             sending = t.sending,
             revealingId = t.revealingId,
@@ -171,9 +182,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setReducedMotion(value: Boolean) { reducedMotion = value }
 
-    private fun MessageEntity.toUi() = UiMessage(
+    private fun MessageEntity.toUi(counts: Map<Long, Int>) = UiMessage(
         id = id, isUser = role == ChatRepository.ROLE_USER, text = text, modelLabel = modelLabel,
-        activity = parseActivity(activityJson), isError = isError, viaVoice = viaVoice, imageCount = imageCount
+        activity = parseActivity(activityJson), isError = isError, viaVoice = viaVoice, imageCount = counts[id] ?: 0
     )
 
     private fun parseActivity(raw: String?): List<ActivityEvent> {
@@ -210,7 +221,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         generationJob = viewModelScope.launch {
             player.stop()
             val id = ensureConversation(titleFrom(finalText))
-            repo.addMessage(id, ChatRepository.ROLE_USER, finalText, imageCount = count)
+            val sentId = repo.addMessage(id, ChatRepository.ROLE_USER, finalText)
+            if (count > 0) tr.update { it.copy(imageCounts = it.imageCounts + (sentId to count)) }
             pendingAudio = null
             runRequest(id, null, parts, speak = false)
         }
@@ -269,10 +281,16 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     val reply = r.displayText().ifBlank { "AEGIS returned an empty reply." }
                     val messageId = repo.addMessage(
                         id, ChatRepository.ROLE_MODEL, reply, modelLabel = r.model.modelLabel(),
-                        activityJson = if (r.activity.isEmpty()) null
+                        // "thinking" steps are kept on this device only, and not at all when an image was involved
+                        activityJson = if (r.activity.isEmpty() || images.isNotEmpty()) null
                         else json.encodeToString(ListSerializer(ActivityEvent.serializer()), r.activity)
                     )
                     tr.update { it.copy(sending = false) }
+                    // Long-term memory: only normal chats, never temporary ones, never exchanges with images.
+                    if (images.isEmpty() && !repo.isTemporary(id)) {
+                        val said = transcript.ifEmpty { repo.lastUserText(id).orEmpty() }
+                        if (said.isNotBlank()) container.appScope.launch { container.memory.extract(s.baseUrl, said, reply) }
+                    }
                     val chunks = r.audio?.chunks.orEmpty()
                     var speaking: Job? = null
                     if (speak && chunks.isNotEmpty()) {
@@ -487,6 +505,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         pendingAudio = null
         conversationId.value = id
         tr.update { it.copy(temporaryMode = false, pendingImages = emptyList(), voice = VoiceUi()) }
+        viewModelScope.launch { repo.openConversation(id) }   // pick up changes made on other devices
     }
 
     private fun recorderCleanup() { if (recording) { recordTimer?.cancel(); recorder.cancel() } }

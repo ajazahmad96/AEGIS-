@@ -16,6 +16,14 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "2.0.0"
+
+        // Public Supabase settings (the publishable key is designed to be public; RLS protects the data).
+        // Supply them via gradle.properties / -P / environment variables. Never a secret or service_role key.
+        fun cfg(name: String, fallback: String = ""): String =
+            (providers.gradleProperty(name).orNull ?: System.getenv(name) ?: fallback).replace("\"", "")
+        buildConfigField("String", "SUPABASE_URL", "\"${cfg("SUPABASE_URL")}\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"${cfg("SUPABASE_PUBLISHABLE_KEY")}\"")
+        buildConfigField("String", "AUTH_REDIRECT", "\"aegis://auth/callback\"")
     }
 
     buildTypes {
@@ -34,6 +42,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources {
@@ -57,6 +66,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.navigation:navigation-compose:2.8.4")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
+    // Encrypted storage (Android Keystore) for the auth session
+    implementation("androidx.security:security-crypto:1.0.0")
 
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")

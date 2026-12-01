@@ -410,7 +410,23 @@ button.card-row:hover{background:var(--surface-2)}
 #voice h2{font-size:24px;font-weight:700}
 #voice p{color:var(--muted);margin-top:8px;max-width:320px;min-height:44px;font-size:15px}
 .v-actions{display:flex;gap:12px;margin-top:22px}
-    </style>
+
+/* ------------------------------------------------ sign-in, account, memory (uses the existing tokens) */
+#auth{position:fixed;inset:0;z-index:280;background:var(--bg);overflow-y:auto;display:flex;justify-content:center;padding:calc(var(--safe-t) + 28px) 20px calc(var(--safe-b) + 28px)}
+#auth[hidden]{display:none}
+.auth-inner{width:100%;max-width:400px;margin:auto 0;display:flex;flex-direction:column;gap:14px}
+.auth-logo{width:78px;aspect-ratio:529/614;align-self:center;margin-bottom:4px}.auth-logo svg{width:100%;height:100%;display:block}
+html[data-theme="dark"] .auth-logo{background:#fff;border-radius:26%;position:relative;aspect-ratio:1;width:92px}
+html[data-theme="dark"] .auth-logo svg{position:absolute;inset:11%;width:78%;height:78%}
+.auth-brand{text-align:center;font-size:24px;font-weight:700;letter-spacing:.32em;padding-left:.32em}
+.auth-sub{text-align:center;color:var(--muted);font-size:15px;margin-top:-6px;min-height:1.4em}
+.auth-note{text-align:center;color:var(--muted);padding:20px 0}
+.auth-or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:13px}.auth-or:before,.auth-or:after{content:"";flex:1;height:1px;background:var(--hairline)}
+.auth-links{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}.auth-links button{color:var(--accent);font-size:14px;font-weight:500;padding:6px 2px}
+.mem-item .mem-text{white-space:pre-wrap;word-break:break-word;font-size:15px;font-weight:500}
+.mem-empty{color:var(--muted);text-align:center;padding:22px 18px;font-size:14px}
+.card-note{font-size:12.5px;color:var(--muted);padding:0 8px;line-height:1.5}
+</style>
 </head>
 <body>
 
@@ -562,6 +578,16 @@ button.card-row:hover{background:var(--surface-2)}
         </div>
     </aside>
 
+    <!-- ============================ SIGN IN ============================ -->
+    <div id="auth" role="dialog" aria-modal="true" aria-label="Sign in to AEGIS">
+        <div class="auth-inner">
+            <div class="auth-logo"><svg aria-hidden="true"><use href="#aegis-logo"/></svg></div>
+            <div class="auth-brand">AEGIS</div>
+            <div class="auth-sub" id="auth-sub"></div>
+            <div id="auth-view"></div>
+        </div>
+    </div>
+
     <!-- ============================ SETTINGS ============================ -->
     <div id="settings" role="dialog" aria-label="Settings" aria-hidden="true">
         <!-- root -->
@@ -598,6 +624,16 @@ button.card-row:hover{background:var(--surface-2)}
                     <div class="field"><label for="p-prof">Profession / field</label><input id="p-prof" type="text" maxlength="100" placeholder="e.g. Video editor, Student"></div>
                 </div>
                 <div class="row-actions" style="padding:0"><button class="btn" id="p-save">Save profile</button></div>
+                <div class="sec-label">Account</div>
+                <div class="card" id="acct-card">
+                    <div class="card-row"><svg class="ic lead"><use href="#i-user"/></svg><div class="grow"><div class="ttl">Email</div><div class="sub" id="ac-email">—</div></div></div>
+                    <div class="card-row"><svg class="ic lead"><use href="#i-globe"/></svg><div class="grow"><div class="ttl">Sign-in method</div></div><span class="val" id="ac-provider">—</span></div>
+                    <div class="card-row"><svg class="ic lead"><use href="#i-shield"/></svg><div class="grow"><div class="ttl">Email verification</div></div><span class="val" id="ac-verified">—</span></div>
+                    <div class="card-row"><svg class="ic lead"><use href="#i-info"/></svg><div class="grow"><div class="ttl">Session</div><div class="sub" id="ac-session">—</div></div></div>
+                    <div class="card-row"><svg class="ic lead"><use href="#i-refresh"/></svg><div class="grow"><div class="ttl">Sync</div><div class="sub" id="ac-sync">—</div></div><button class="btn ghost press" id="ac-sync-now" type="button" style="padding:8px 14px">Sync now</button></div>
+                </div>
+                <div class="row-actions" style="padding:0"><button class="btn danger press" id="ac-logout" type="button">Sign out</button></div>
+                <div class="card-note">Signing out here only ends the session in this browser. Your other devices stay signed in.</div>
             </div></div>
         </section>
 
@@ -608,10 +644,20 @@ button.card-row:hover{background:var(--surface-2)}
                 <div class="sec-label">Custom instructions</div>
                 <div class="card"><div class="field"><label for="c-about">About you &amp; how AEGIS should respond</label>
                     <textarea id="c-about" rows="5" maxlength="1500" placeholder="e.g. I prefer concise answers, code in Python, and simple explanations first."></textarea>
-                    <span class="hint">Sent with every message. It is stored only in this browser.</span></div></div>
+                    <span class="hint">Sent with every message. Saved to your account so it follows you across devices.</span></div></div>
                 <div class="row-actions" style="padding:0"><button class="btn" id="c-save">Save instructions</button></div>
                 <div class="sec-label">Model</div>
                 <div class="card" id="model-list" role="radiogroup" aria-label="Model"></div>
+                <div class="sec-label">Memory</div>
+                <div class="card">
+                    <button class="card-row" id="m-toggle-row" type="button" role="switch" aria-checked="true"><svg class="ic lead"><use href="#i-cpu"/></svg><div class="grow"><div class="ttl">Use memory</div><div class="sub" id="m-state">Memory is on.</div></div><span class="switch" id="m-switch" aria-checked="true"></span></button>
+                </div>
+                <div class="card" id="mem-card">
+                    <div id="mem-list" aria-live="polite"></div>
+                    <div class="status" id="mem-status" hidden></div>
+                    <div class="row-actions"><button class="btn ghost press" id="mem-refresh" type="button">Refresh</button><button class="btn danger press" id="mem-clear" type="button">Clear all memories</button></div>
+                </div>
+                <div class="card-note">Memories are separate from chat history. They are saved to your account, shared with the Android app, and never created in temporary chats or from attached images.</div>
             </div></div>
         </section>
 
@@ -658,13 +704,13 @@ button.card-row:hover{background:var(--surface-2)}
             <div class="s-head"><button class="circle-btn press" data-back aria-label="Back"><svg class="ic"><use href="#i-arrow-left"/></svg></button><h2>Privacy &amp; Safety</h2><span></span></div>
             <div class="s-body"><div class="s-inner">
                 <div class="card">
-                    <div class="card-row"><svg class="ic lead"><use href="#i-shield"/></svg><div class="grow"><div class="ttl">Stored on this device</div><div class="sub">Conversations, your profile and settings are saved in this browser only. Attached images are not saved. Messages are processed by the AEGIS server and its AI providers to produce replies.</div></div></div>
+                    <div class="card-row"><svg class="ic lead"><use href="#i-shield"/></svg><div class="grow"><div class="ttl">Stored on this device</div><div class="sub">Signed in, your conversations, memories and profile are saved to your AEGIS account and cached in this browser. Temporary chats, attached images and files are never saved. Messages are processed by the AEGIS server and its AI providers to produce replies.</div></div></div>
                     <div class="card-row"><svg class="ic lead"><use href="#i-mic"/></svg><div class="grow"><div class="ttl">Microphone</div><div class="sub">Requested only when you start a voice recording, and released when it ends.</div></div></div>
                 </div>
                 <div class="sec-label">Your data</div>
                 <div class="card">
                     <button class="card-row press" id="pv-export"><svg class="ic lead"><use href="#i-export"/></svg><div class="grow"><div class="ttl">Export all conversations</div><div class="sub">Download a JSON backup</div></div></button>
-                    <button class="card-row press" id="pv-clear"><svg class="ic lead" style="color:var(--danger)"><use href="#i-trash"/></svg><div class="grow"><div class="ttl" style="color:var(--danger)">Clear all conversations</div><div class="sub">Deletes every saved chat from this browser</div></div></button>
+                    <button class="card-row press" id="pv-clear"><svg class="ic lead" style="color:var(--danger)"><use href="#i-trash"/></svg><div class="grow"><div class="ttl" style="color:var(--danger)">Clear all conversations</div><div class="sub">Deletes every saved chat from your account and this browser</div></div></button>
                 </div>
             </div></div>
         </section>
@@ -701,6 +747,9 @@ button.card-row:hover{background:var(--surface-2)}
     <input type="file" id="image-input" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden>
     <input type="file" id="camera-input" accept="image/*" capture="environment" hidden>
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+    <script src="js/aegis-auth.js"></script>
+    <script src="js/aegis-cloud.js"></script>
     <script>
 (() => {
 'use strict';
@@ -791,12 +840,12 @@ function toast(msg) {
     const t = $("#toast"); t.textContent = msg; t.classList.add("show");
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
 }
-function dialog({ title, message = "", input = null, confirmText = "OK", cancelText = "Cancel", danger = false, single = false }) {
+function dialog({ title, message = "", input = null, confirmText = "OK", cancelText = "Cancel", danger = false, single = false, maxLength = 80 }) {
     return new Promise(resolve => {
         const root = $("#dialog-root");
         root.innerHTML = `<div class="dlg-scrim"></div><div class="dlg" role="alertdialog" aria-modal="true" aria-label="${escapeHtml(title)}">
             <h3>${escapeHtml(title)}</h3>${message ? `<p>${escapeHtml(message)}</p>` : ""}
-            ${input !== null ? `<input type="text" value="${escapeHtml(input)}" maxlength="80" aria-label="${escapeHtml(title)}">` : ""}
+            ${input !== null ? `<input type="text" value="${escapeHtml(input)}" maxlength="${maxLength}" aria-label="${escapeHtml(title)}">` : ""}
             <div class="acts">${single ? "" : `<button class="cancel" data-r="0">${escapeHtml(cancelText)}</button>`}<button class="ok${danger ? " danger" : ""}" data-r="1">${escapeHtml(confirmText)}</button></div></div>`;
         root.classList.add("show");
         const field = $("input", root);
@@ -912,8 +961,11 @@ let abortCtl = null;
 let stickToBottom = true;
 
 const activeSession = () => chatSessions.find(s => s.id === activeSessionId) || null;
+/* Only plain text history is persisted: attachment counts and other transient (_x) fields stay in memory. */
+function cleanMessage(m) { const o = {}; for (const k of Object.keys(m)) if (k !== "imageCount" && k !== "images" && k[0] !== "_") o[k] = m[k]; return o; }
+function persistable(s) { return Object.assign({}, s, { messages: s.messages.map(cleanMessage) }); }
 function saveSessions() {
-    store.set(KEYS.sessions, chatSessions.filter(s => !s.temporary));
+    store.set(KEYS.sessions, chatSessions.filter(s => !s.temporary).map(persistable));
     const a = activeSession();
     if (a && !a.temporary) store.setRaw(KEYS.active, activeSessionId); else store.del(KEYS.active);
 }
@@ -981,7 +1033,7 @@ function renderChat() {
     ui.messages.innerHTML = "";
     const s = activeSession();
     if (s) s.messages.forEach((m, i) => {
-        const d = appendMessage(m.role, m.parts[0].text, i, false, m.activity);
+        const d = appendMessage(m.role, m.parts[0].text, i, false, m.activity || m._activity);
         if (m.role === "user" && m.imageCount) userBubbleExtras(d, null, m.imageCount);
     });
     syncLayout();
@@ -996,7 +1048,7 @@ function showThinking() {
 const hideThinking = () => $("#thinking-row")?.remove();
 
 /* reveal a finished reply progressively (the backend returns the full reply at once) */
-async function revealMessage(div, fullText, sessionMsg) {
+async function revealMessage(div, fullText, sessionMsg, session) {
     const body = $(".body", div);
     if (isReduced() || fullText.length < 60) { renderInto(body, fullText, true); scrollToBottom(); return; }
     const total = fullText.length, duration = Math.min(4200, Math.max(900, total * 8));
@@ -1020,7 +1072,7 @@ async function revealMessage(div, fullText, sessionMsg) {
     if (!isGenerating) {                       // stopped by the user: keep exactly what was shown
         const kept = fullText.slice(0, Math.max(1, shown)).trimEnd();
         renderInto(body, kept, true);
-        if (sessionMsg) { sessionMsg.parts[0].text = kept; saveSessions(); }
+        if (sessionMsg) { sessionMsg.parts[0].text = kept; saveSessions(); if (session) AegisCloud.messageChanged(session, sessionMsg); }
     } else {
         renderInto(body, fullText, true);
     }
@@ -1095,17 +1147,18 @@ async function triggerSend(userText, opts = {}) {
 
     let session = activeSession();
     if (!session) {
-        session = { id: "session_" + Date.now(), title: ((userText || "Voice message").slice(0, 30)) + (userText.length > 30 ? "..." : ""),
-            messages: [], updatedAt: Date.now() };
+        session = { id: AegisCloud.uuid(), title: ((userText || "Voice message").slice(0, 30)) + (userText.length > 30 ? "..." : ""),
+            messages: [], updatedAt: Date.now(), createdAt: Date.now(), metaAt: Date.now() };
         if (tempMode) session.temporary = true;
         chatSessions.unshift(session); activeSessionId = session.id;
         tempMode = false;
     }
     if (!audio) {
         const idx = session.messages.length;
-        const um = { role: "user", parts: [{ text: userText }] };
-        if (images.length) um.imageCount = images.length;
+        const um = { id: AegisCloud.uuid(), role: "user", parts: [{ text: userText }], at: Date.now() };
+        if (images.length) um.imageCount = images.length;            // in-memory only; never persisted or synced
         session.messages.push(um); session.updatedAt = Date.now(); saveSessions();
+        AegisCloud.messageChanged(session, um);
         syncLayout(); renderDrawer();
         const d = appendMessage("user", userText, idx);
         if (images.length) userBubbleExtras(d, images, images.length);
@@ -1123,7 +1176,7 @@ async function triggerSend(userText, opts = {}) {
         if (audio) { payload.audio = audio; payload.voiceReply = !!opts.voiceReply; }
         if (selectedModel !== "auto") payload.modelOverride = selectedModel;
 
-        const response = await fetch(MODEL_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: abortCtl.signal });
+        const response = await AegisAuth.authedFetch(MODEL_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: abortCtl.signal });
         if (!response.ok) {
             const err = await response.json().catch(() => ({}));
             const e = new Error(err.error || `Server Error (${response.status})`);
@@ -1139,21 +1192,28 @@ async function triggerSend(userText, opts = {}) {
             const heard = String(result.transcript || "").trim();
             if (heard) {
                 const hid = session.messages.length;
-                session.messages.push({ role: "user", parts: [{ text: heard }] });
+                const hm = { id: AegisCloud.uuid(), role: "user", parts: [{ text: heard }], at: Date.now() };
+                session.messages.push(hm); AegisCloud.messageChanged(session, hm);
                 if (session.title === "Voice message" || session.title.startsWith("Voice message")) session.title = heard.slice(0, 30) + (heard.length > 30 ? "..." : "");
                 appendMessage("user", heard, hid);
             }
         }
         const aiId = session.messages.length;
-        const aiMsg = { role: "model", parts: [{ text: aiText }] };
-        if (activity.length) aiMsg.activity = activity;
+        const aiMsg = { id: AegisCloud.uuid(), role: "model", parts: [{ text: aiText }], at: Date.now() };
+        // "Show thinking" steps are kept on this device only, and not at all when an image was involved
+        if (activity.length) { if (images.length) aiMsg._activity = activity; else aiMsg.activity = activity; }
         session.messages.push(aiMsg); session.updatedAt = Date.now(); saveSessions();
+        AegisCloud.messageChanged(session, aiMsg);
+        if (!session.temporary && !images.length) {                     // temporary chats and image exchanges never feed memory
+            const heardText = audio ? String(result.transcript || "").trim() : userText;
+            if (heardText) AegisCloud.memory.extract(heardText, aiText, AegisAuth.authedFetch);
+        }
         hideThinking(); renderDrawer();
 
         const div = appendMessage("model", "", aiId, true, activity);
         let speaking = null;
         if (result.audio && opts.voiceReply) { voiceUi.speaking(); speaking = playVoiceReply(result.audio); }
-        await revealMessage(div, aiText, aiMsg);
+        await revealMessage(div, aiText, aiMsg, session);
         if (speaking) { await speaking; voiceUi.done(); } else voiceUi.finish();
     } catch (error) {
         hideThinking();
@@ -1166,7 +1226,8 @@ async function triggerSend(userText, opts = {}) {
             if (error.status === 429 || /429/.test(error.message)) msg = "**Server is busy.** Please wait a moment and try again.";
             else if (error instanceof TypeError) msg = "**Can't reach AEGIS.** Check your connection and try again.";
             appendMessage("model", msg, null, true, error.activity);
-            if (audio) discardEmptySession(session); else { session.messages.pop(); saveSessions(); }
+            if (audio) discardEmptySession(session);
+            else { const gone = session.messages.pop(); saveSessions(); AegisCloud.messageRemoved(session, gone); }
             voiceUi.fail(error.message);
         }
     } finally {
@@ -1177,6 +1238,7 @@ function discardEmptySession(session) {
     if (!session || session.messages.length > 0) return;
     chatSessions = chatSessions.filter(s => s.id !== session.id);
     if (activeSessionId === session.id) activeSessionId = null;
+    AegisCloud.conversationDeleted(session.id);
     saveSessions(); syncLayout(); renderDrawer();
 }
 function stopGeneration() {
@@ -1197,7 +1259,7 @@ function regenerate(id) {
     const prev = s.messages[idx - 1];
     if (!prev || prev.role !== "user") return;
     if (prev.imageCount) { toast("Messages with images can't be regenerated. Attach the image again."); return; }
-    s.messages.splice(idx - 1, 2); saveSessions(); renderChat();
+    const removed = s.messages.splice(idx - 1, 2); saveSessions(); removed.forEach(m => AegisCloud.messageRemoved(s, m)); renderChat();
     triggerSend(prev.parts[0].text, {});
 }
 
@@ -1493,6 +1555,7 @@ function loadSession(id) {
     if (isGenerating) stopGeneration();
     activeSessionId = id; tempMode = false; saveSessions(); clearPendingImages(); ui.input.value = ""; onInput();
     renderChat(); closeDrawer();
+    AegisCloud.openConversation(id);
 }
 function startNewChat() {
     if (isGenerating) stopGeneration();
@@ -1527,9 +1590,9 @@ async function renameConversation() {
     const v = await dialog({ title: "Rename conversation", input: s.title || "", confirmText: "Save" });
     if (v === null) return;
     const t = v.trim(); if (!t) { toast("A name can\u2019t be empty."); return; }
-    s.title = t.slice(0, 80); saveSessions(); renderDrawer(); toast("Renamed.");
+    s.title = t.slice(0, 80); s.metaAt = Date.now(); saveSessions(); AegisCloud.conversationChanged(s, { meta: true }); renderDrawer(); toast("Renamed.");
 }
-function togglePin() { const s = activeSession(); if (!s) return; s.pinned = !s.pinned; saveSessions(); renderDrawer(); toast(s.pinned ? "Chat pinned." : "Chat unpinned."); }
+function togglePin() { const s = activeSession(); if (!s) return; s.pinned = !s.pinned; s.metaAt = Date.now(); saveSessions(); AegisCloud.conversationChanged(s, { meta: true }); renderDrawer(); toast(s.pinned ? "Chat pinned." : "Chat unpinned."); }
 async function shareConversation() {
     const s = activeSession(); if (!s) return;
     const text = sessionMarkdown(s);
@@ -1542,12 +1605,13 @@ async function clearConversation() {
     const s = activeSession(); if (!s) return;
     if (!(await dialog({ title: "Clear this conversation?", message: "All messages will be removed. The chat stays in your history.", confirmText: "Clear", danger: true }))) return;
     if (isGenerating) stopGeneration();
-    s.messages = []; s.updatedAt = Date.now(); saveSessions(); renderChat(); toast("Conversation cleared.");
+    s.messages = []; s.updatedAt = Date.now(); saveSessions(); AegisCloud.conversationCleared(s); renderChat(); toast("Conversation cleared.");
 }
 async function deleteConversation() {
     const s = activeSession(); if (!s) return;
     if (!(await dialog({ title: "Delete this conversation?", message: "This can\u2019t be undone.", confirmText: "Delete", danger: true }))) return;
     if (isGenerating) stopGeneration();
+    AegisCloud.conversationDeleted(s.id);
     chatSessions = chatSessions.filter(x => x.id !== s.id); activeSessionId = null; saveSessions(); renderChat(); toast("Conversation deleted.");
 }
 
@@ -1568,7 +1632,7 @@ function openSettings() {
     history.pushState({ aegisSettings: 1 }, "");
 }
 function hideSettings() { settingsOpen = false; sStack = ["root"]; sEl.classList.remove("open"); sEl.setAttribute("aria-hidden", "true"); $("#settings-search").value = ""; settingsFilter(""); }
-function sGo(page) { sStack.push(page); history.pushState({ aegisSettings: sStack.length }, ""); fillSettings(); sShow(); }
+function sGo(page) { sStack.push(page); history.pushState({ aegisSettings: sStack.length }, ""); fillSettings(); sShow(); if (page === "customize") loadMemories(); if (page === "profile") renderAccount(); }
 function sBack() { history.back(); }
 window.addEventListener("popstate", e => {
     if (!settingsOpen) return;
@@ -1609,13 +1673,14 @@ $("#g-test").addEventListener("click", async () => {
     } catch { st.className = "status bad"; st.textContent = "Can\u2019t reach the server. Check your connection."; }
 });
 $("#pv-export").addEventListener("click", () => {
-    const all = chatSessions.filter(s => !s.temporary);
+    const all = chatSessions.filter(s => !s.temporary).map(s => { const o = persistable(s); o.messages = o.messages.map(({ role, parts, at }) => ({ role, parts, at })); return o; });
     if (!all.length) { toast("There are no conversations to export."); return; }
     download("aegis-conversations.json", JSON.stringify(all, null, 2), "application/json"); toast("Conversations exported.");
 });
 $("#pv-clear").addEventListener("click", async () => {
-    if (!(await dialog({ title: "Clear all conversations?", message: "Every saved chat will be deleted from this browser. This can\u2019t be undone.", confirmText: "Clear all", danger: true }))) return;
+    if (!(await dialog({ title: "Clear all conversations?", message: "Every saved chat will be deleted from your account and this browser. This can\u2019t be undone.", confirmText: "Clear all", danger: true }))) return;
     if (isGenerating) stopGeneration();
+    chatSessions.filter(s => !s.temporary).forEach(s => AegisCloud.conversationDeleted(s.id));
     chatSessions = []; activeSessionId = null; saveSessions(); renderChat(); toast("All conversations cleared.");
 });
 
@@ -1623,6 +1688,8 @@ const SETTINGS_INDEX = [
     { t: "Profile", s: "Profile", k: "name profession avatar account greeting", p: "profile", i: "user" },
     { t: "Custom instructions", s: "Customize AEGIS", k: "about you preferences personality respond", p: "customize", i: "gift" },
     { t: "Model", s: "Customize AEGIS", k: "auto gpt fast main brain gemini vision", p: "customize", i: "cpu" },
+    { t: "Memory", s: "Customize AEGIS", k: "remember saved memories forget delete edit clear enable disable", p: "customize", i: "cpu" },
+    { t: "Account", s: "Profile", k: "email sign out logout provider verified session sync", p: "profile", i: "user" },
     { t: "Theme", s: "Appearance", k: "light dark system mode colour color", p: "appearance", i: "sun" },
     { t: "Animations", s: "Appearance", k: "motion reduced animation movement", p: "appearance", i: "motion" },
     { t: "AEGIS server", s: "General", k: "api endpoint connection test status", p: "general", i: "globe" },
@@ -1652,6 +1719,108 @@ function settingsFilter(q) {
 }
 $("#settings-search").addEventListener("input", e => settingsFilter(e.target.value));
 
+/* ---------------------------------------------------------------- account (Profile) */
+const SYNC_TEXT = st => st.state === "offline" ? `Offline. ${st.pending} change${st.pending === 1 ? "" : "s"} will sync when you’re back online.`
+    : st.state === "syncing" ? "Syncing…"
+    : st.state === "error" ? (st.pending ? `Couldn’t sync ${st.pending} change${st.pending === 1 ? "" : "s"}. Will retry automatically.` : "Some changes couldn’t be synced.")
+    : st.pending ? `${st.pending} change${st.pending === 1 ? "" : "s"} waiting to sync.`
+    : st.lastSync ? `Up to date · ${new Date(st.lastSync).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Up to date";
+function renderSync(st) { const el = $("#ac-sync"); if (el) el.textContent = SYNC_TEXT(st || AegisCloud.status()); }
+async function renderAccount() {
+    renderSync();
+    const info = await AegisAuth.info().catch(() => null);
+    if (!info) { $("#ac-email").textContent = "Not signed in"; return; }
+    $("#ac-email").textContent = info.email || "—";                      // always the real session email
+    $("#ac-provider").textContent = info.provider;
+    $("#ac-verified").textContent = info.verified ? "Verified" : "Not verified";
+    $("#ac-verified").style.color = info.verified ? "var(--success)" : "var(--danger)";
+    $("#ac-session").textContent = "Signed in on this browser. Stays signed in after you close it.";
+}
+$("#ac-sync-now").addEventListener("click", async () => { renderSync({ state: "syncing", pending: 0 }); await AegisCloud.retryNow(); renderSync(); });
+$("#ac-logout").addEventListener("click", async () => {
+    if (!(await dialog({ title: "Sign out of AEGIS?", message: "This signs you out on this browser only. Your chats and memories stay in your account, and your other devices stay signed in.", confirmText: "Sign out" }))) return;
+    if (isGenerating) stopGeneration();
+    const synced = await AegisCloud.flushForLogout();
+    if (!synced && !(await dialog({ title: "Some changes haven’t synced", message: "Signing out now will discard changes that haven’t been uploaded yet.", confirmText: "Sign out anyway", danger: true }))) return;
+    AegisCloud.stop(); AegisCloud.wipeLocal();
+    chatSessions = []; activeSessionId = null; clearPendingImages(); ui.input.value = ""; onInput();
+    hideSettings(); closeDrawer(); renderProfile(); renderChat();
+    await AegisAuth.signOut();
+});
+/* profile edits also go to the cloud profile */
+$("#p-save").addEventListener("click", () => AegisCloud.profileChanged());
+$("#c-save").addEventListener("click", () => AegisCloud.profileChanged());
+
+/* ---------------------------------------------------------------- memory (Customize AEGIS) */
+let memBusy = false;
+function memStatus(text, kind = "bad") { const el = $("#mem-status"); el.hidden = !text; el.textContent = text || ""; el.className = "status " + (kind === "ok" ? "ok" : kind === "bad" ? "bad" : ""); }
+function renderMemoryToggle() {
+    const on = AegisCloud.memoryEnabled();
+    $("#m-switch").setAttribute("aria-checked", String(on)); $("#m-toggle-row").setAttribute("aria-checked", String(on));
+    $("#m-state").textContent = on ? "Memory is on. AEGIS can save lasting preferences and use relevant ones in later chats." : "Memory is off. AEGIS won’t save or use memories. Existing ones are kept until you delete them.";
+}
+async function loadMemories() {
+    renderMemoryToggle();
+    const box = $("#mem-list"); if (memBusy) return; memBusy = true; memStatus("");
+    box.innerHTML = '<div class="mem-empty">Loading…</div>';
+    try {
+        const rows = await AegisCloud.memory.list();
+        box.innerHTML = "";
+        if (!rows.length) { box.innerHTML = '<div class="mem-empty">No memories yet. AEGIS saves only lasting, useful things you tell it.</div>'; $("#mem-clear").hidden = true; return; }
+        $("#mem-clear").hidden = false;
+        rows.forEach(r => {
+            const row = document.createElement("div"); row.className = "card-row mem-item"; row.dataset.id = r.id;
+            row.innerHTML = `<div class="grow"><div class="ttl mem-text"></div><div class="sub"></div></div>
+                <button class="mini-btn" type="button" data-m="edit" aria-label="Edit memory">${icon("pencil")}</button>
+                <button class="mini-btn" type="button" data-m="del" aria-label="Delete memory" style="color:var(--danger)">${icon("trash")}</button>`;
+            $(".mem-text", row).textContent = r.content;
+            $(".sub", row).textContent = `${r.category || "fact"} · ${new Date(r.updated_at).toLocaleDateString()}`;
+            $('[data-m="edit"]', row).onclick = async () => {
+                const v = await dialog({ title: "Edit memory", input: r.content, confirmText: "Save", maxLength: 500 }); if (v === null) return;
+                if (!v.trim()) { toast("A memory can’t be empty."); return; }
+                try { await AegisCloud.memory.update(r.id, v); toast("Memory updated."); memBusy = false; loadMemories(); } catch { toast("Couldn’t update that memory."); }
+            };
+            $('[data-m="del"]', row).onclick = async () => {
+                if (!(await dialog({ title: "Delete this memory?", message: r.content.slice(0, 160), confirmText: "Delete", danger: true }))) return;
+                try { await AegisCloud.memory.remove(r.id); toast("Memory deleted."); memBusy = false; loadMemories(); } catch { toast("Couldn’t delete that memory."); }
+            };
+            box.appendChild(row);
+        });
+    } catch (e) {
+        box.innerHTML = ""; memStatus("Couldn’t load memories. Check your connection and tap Refresh.");
+    } finally { memBusy = false; }
+}
+$("#m-toggle-row").addEventListener("click", async () => {
+    const next = !AegisCloud.memoryEnabled();
+    try { await AegisCloud.setMemoryEnabled(next); renderMemoryToggle(); toast(next ? "Memory turned on." : "Memory turned off."); }
+    catch { renderMemoryToggle(); toast("Couldn’t change memory right now. Check your connection."); }
+});
+$("#mem-refresh").addEventListener("click", () => { memBusy = false; loadMemories(); });
+$("#mem-clear").addEventListener("click", async () => {
+    if (!(await dialog({ title: "Clear all memories?", message: "Every saved memory will be deleted from your account on all devices. Your chats are not affected.", confirmText: "Clear all", danger: true }))) return;
+    try { await AegisCloud.memory.clearAll(); toast("All memories cleared."); memBusy = false; loadMemories(); } catch { toast("Couldn’t clear memories. Please try again."); }
+});
+
+/* ---------------------------------------------------------------- sign-in lifecycle */
+const hostApi = {
+    sessions: () => chatSessions, setSessions: a => { chatSessions = a; },
+    active: () => activeSessionId, setActive: id => { activeSessionId = id; },
+    save: saveSessions,
+    refresh: ({ activeChanged } = {}) => { renderDrawer(); if (activeChanged && !isGenerating) renderChat(); else syncLayout(); },
+    profileChanged: () => { renderProfile(); fillSettings(); },
+    memoryFlagChanged: renderMemoryToggle,
+    authLost: () => AegisAuth.forceLogin()
+};
+AegisCloud.onStatus(st => renderSync(st));
+async function onSignedIn(session) {
+    try {
+        await AegisCloud.start({ supabase: AegisAuth.client, user: session.user, hostApi });
+    } catch { toast("Couldn’t sync yet. Working with what’s on this device."); }
+    if (activeSessionId && !chatSessions.some(s => s.id === activeSessionId)) activeSessionId = null;
+    renderProfile(); renderChat(); fillSettings(); renderMemoryToggle();
+}
+function onSignedOut() { AegisCloud.stop(); if (isGenerating) stopGeneration(); hideSettings(); closeDrawer(); }
+
 /* ---------------------------------------------------------------- keyboard + boot */
 document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
@@ -1678,6 +1847,7 @@ function runSplash() {
 if (activeSessionId && !chatSessions.some(s => s.id === activeSessionId)) activeSessionId = null;
 renderProfile(); renderModelList(); renderPendingImages(); renderChat(); fillSettings(); onInput(); setDrawer(0, false);
 runSplash();
+AegisAuth.start({ onSignedIn, onSignedOut, toast });
 window.AEGIS = { get sessions() { return chatSessions; }, greetingFor, healMarkdown, mdToHtml, get tempMode() { return tempMode; } };
 
 })();
